@@ -287,6 +287,35 @@ GET /api/materials?profileId=664abc...&subject=science
 
 ---
 
+#### `PUT /api/materials/:id`
+
+Updates an existing learning material for the active student profile.
+
+**Request body:**
+```json
+{
+  "subject": "science",
+  "topic": "Updated Water Cycle",
+  "content": "Water moves through evaporation, condensation, and precipitation.",
+  "profileId": "664abc..."
+}
+```
+
+---
+
+#### `DELETE /api/materials/:id`
+
+Deletes a learning material for the active student profile.
+
+**Example request:**
+```
+DELETE /api/materials/664abc...?profileId=664abc...
+```
+
+**Response:** `200 OK` — `{ "message": "Learning material deleted" }`
+
+---
+
 ### Flashcards
 
 #### `POST /api/flashcards`

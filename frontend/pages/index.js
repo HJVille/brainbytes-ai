@@ -56,6 +56,10 @@ function ProfileModal({ profiles, onSelect }) {
   const [name, setName]         = useState('');
   const [saving, setSaving]     = useState(false);
 
+  useEffect(() => {
+    if (profiles.length > 0) setShowForm(false);
+  }, [profiles.length]);
+
   const handleCreate = async () => {
     if (!name.trim()) return;
     setSaving(true);
@@ -238,6 +242,8 @@ export default function Home() {
   // Profile editing (CRUD)
   const [editingProfileId, setEditingProfileId] = useState(null);
   const [editForm, setEditForm]                 = useState({ name: '', email: '', preferredSubjects: [] });
+  const [editingMaterialId, setEditingMaterialId] = useState(null);
+  const [materialEditForm, setMaterialEditForm]   = useState({ subject: 'math', topic: '', content: '' });
 
   // Forms
   const [profileForm, setProfileForm]   = useState({ name: '', email: '' });
@@ -456,6 +462,47 @@ export default function Home() {
       await axios.post(`${API_URL}/api/materials`, { ...materialForm, subject, profileId: activeProfile._id });
       setMaterialForm({ ...materialForm, topic: '', content: '' });
       fetchMaterials(selectedSubject, activeProfile._id);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const startMaterialEdit = (material) => {
+    setEditingMaterialId(material._id);
+    setMaterialEditForm({
+      subject: material.subject || 'general',
+      topic: material.topic || '',
+      content: material.content || '',
+    });
+  };
+
+  const handleMaterialUpdate = async (id) => {
+    if (!activeProfile) {
+      setShowProfileModal(true);
+      return;
+    }
+    if (!materialEditForm.topic.trim() || !materialEditForm.content.trim()) return;
+    try {
+      const res = await axios.put(`${API_URL}/api/materials/${id}`, {
+        ...materialEditForm,
+        profileId: activeProfile._id,
+      });
+      setMaterials(prev => prev.map(m => m._id === id ? res.data : m));
+      setEditingMaterialId(null);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleMaterialDelete = async (id) => {
+    if (!activeProfile) {
+      setShowProfileModal(true);
+      return;
+    }
+    try {
+      await axios.delete(`${API_URL}/api/materials/${id}?profileId=${activeProfile._id}`);
+      setMaterials(prev => prev.filter(m => m._id !== id));
+      if (editingMaterialId === id) setEditingMaterialId(null);
     } catch (e) {
       console.error(e);
     }
@@ -1061,12 +1108,48 @@ export default function Home() {
                 ) : (
                   materials.map(m => (
                     <div key={m._id} className="material-item">
-                      <div className="material-subject-tag">
-                        {SUBJECT_META[m.subject]?.icon}{' '}
-                        {SUBJECT_META[m.subject]?.label || formatLabel(m.subject)}
-                      </div>
-                      <strong className="material-topic">{m.topic}</strong>
-                      <div className="material-content">{m.content}</div>
+                      {editingMaterialId === m._id ? (
+                        <div className="profile-edit-form">
+                          <select
+                            className="profile-edit-input"
+                            value={materialEditForm.subject}
+                            onChange={e => setMaterialEditForm({ ...materialEditForm, subject: e.target.value })}
+                          >
+                            {Object.keys(SUBJECT_META).map(subject => (
+                              <option key={subject} value={subject}>{SUBJECT_META[subject].label}</option>
+                            ))}
+                          </select>
+                          <input
+                            className="profile-edit-input"
+                            value={materialEditForm.topic}
+                            onChange={e => setMaterialEditForm({ ...materialEditForm, topic: e.target.value })}
+                            placeholder="Topic or title"
+                          />
+                          <textarea
+                            className="profile-edit-input"
+                            value={materialEditForm.content}
+                            onChange={e => setMaterialEditForm({ ...materialEditForm, content: e.target.value })}
+                            rows={3}
+                          />
+                          <div className="profile-edit-actions">
+                            <button className="btn primary btn-sm" onClick={() => handleMaterialUpdate(m._id)}>Save</button>
+                            <button className="btn ghost btn-sm" onClick={() => setEditingMaterialId(null)}>Cancel</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="material-subject-tag">
+                            {SUBJECT_META[m.subject]?.icon}{' '}
+                            {SUBJECT_META[m.subject]?.label || formatLabel(m.subject)}
+                          </div>
+                          <strong className="material-topic">{m.topic}</strong>
+                          <div className="material-content">{m.content}</div>
+                          <div className="flashcard-actions">
+                            <button className="ask-about-btn" onClick={() => startMaterialEdit(m)} title="Edit note">Edit</button>
+                            <button className="delete-card-btn" onClick={() => handleMaterialDelete(m._id)} title="Delete">✕</button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   ))
                 )}

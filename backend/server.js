@@ -285,6 +285,43 @@ app.get('/api/materials', async (req, res) => {
   }
 });
 
+app.put('/api/materials/:id', async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'A valid material ID is required.' });
+    if (!req.body.profileId) return res.status(400).json({ error: 'A student profile is required to update notes.' });
+    if (!isValidObjectId(req.body.profileId)) return res.status(400).json({ error: 'A valid student profile ID is required.' });
+
+    const topic = (req.body.topic || '').trim();
+    const content = (req.body.content || '').trim();
+    const subject = (req.body.subject || '').trim();
+    if (!subject || !topic || !content) return res.status(400).json({ error: 'Subject, topic, and content are required.' });
+
+    const material = await LearningMaterial.findOneAndUpdate(
+      { _id: req.params.id, profileId: req.body.profileId },
+      { subject, topic, content },
+      { new: true, runValidators: true }
+    );
+    if (!material) return res.status(404).json({ error: 'Learning material not found' });
+    res.json(material);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/materials/:id', async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'A valid material ID is required.' });
+    if (!req.query.profileId) return res.status(400).json({ error: 'A student profile is required to delete notes.' });
+    if (!isValidObjectId(req.query.profileId)) return res.status(400).json({ error: 'A valid student profile ID is required.' });
+
+    const material = await LearningMaterial.findOneAndDelete({ _id: req.params.id, profileId: req.query.profileId });
+    if (!material) return res.status(404).json({ error: 'Learning material not found' });
+    res.json({ message: 'Learning material deleted' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Flashcards
 app.post('/api/flashcards', async (req, res) => {
   try {
