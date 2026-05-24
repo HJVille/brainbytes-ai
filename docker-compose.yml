@@ -11,6 +11,14 @@ services:
       backend:
         condition: service_healthy
     restart: unless-stopped
+    cpus: 0.50
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      start_period: 90s
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # Backend API container
   backend:
@@ -24,8 +32,11 @@ services:
       - HUGGINGFACE_TOKEN=${HUGGINGFACE_TOKEN}
       - MONGODB_URI=${MONGODB_URI}
     restart: unless-stopped
+    cpus: 0.50
+    mem_limit: 512m
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      start_period: 20s
       interval: 10s
       timeout: 5s
       retries: 5
