@@ -962,6 +962,15 @@ body {
   width: 100%;
   margin-bottom: 8px;
 }
+.modal-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.modal-profile-row .profile-edit-form {
+  width: 100%;
+}
 .modal-profile-btn {
   display: flex;
   align-items: center;
@@ -983,6 +992,11 @@ body {
   background: rgba(67,97,238,0.12);
   border-color: var(--indigo);
   transform: translateY(-1px);
+}
+.modal-profile-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
 }
 .modal-p-avatar {
   width: 34px;
