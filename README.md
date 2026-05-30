@@ -6,7 +6,16 @@ An AI-powered tutoring platform for Filipino students (ages 12–22), built with
 
 | Name | Role | Email |
 |---|---|---|
-| HJVille | Full-Stack / DevOps | lr.hjvillegas@mmdc.mcl.edu.ph |
+| Harty Joy G. Villegas | Full-Stack / DevOps, implementation, testing, documentation finalization, repository maintenance | lr.hjvillegas@mmdc.mcl.edu.ph |
+| Broose Henrik Membreve | Milestone 1 draft demo video support | N/A |
+
+## Milestone 1 Contribution Notes
+
+Harty Joy G. Villegas implemented the Week 1 to Week 3 project tasks, including the Docker setup, frontend and backend containers, MongoDB Atlas integration, AI tutor features, profile and learning material endpoints, chat persistence, validation, health checks, and responsive frontend updates.
+
+After the Week 1 to Week 3 documentation draft was prepared, Broose Henrik Membreve joined for Milestone 1 draft support and created the demo video for the draft submission.
+
+Harty Joy G. Villegas continued the Week 4 work, including final container testing, Hadolint checks, Trivy scans, image validation, persistence testing, final documentation updates, and GitHub push/commit preparation.
 
 ---
 
