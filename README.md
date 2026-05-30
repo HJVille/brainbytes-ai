@@ -7,7 +7,8 @@ An AI-powered tutoring platform for Filipino students (ages 12–22), built with
 | Name | Role | Email |
 |---|---|---|
 | Harty Joy G. Villegas | Full-Stack / DevOps, implementation, testing, documentation finalization, repository maintenance | lr.hjvillegas@mmdc.mcl.edu.ph |
-| Broose Henrik Membreve | Milestone 1 draft demo video support | N/A |
+| Broose Henrik Membreve | Milestone 1 draft demo video support | lr.bhmembreve@mmdc.mcl.edu.ph
+ |
 
 ## Milestone 1 Contribution Notes
 
