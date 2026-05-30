@@ -51,10 +51,16 @@ function FloatingDecorations() {
 }
 
 
-function ProfileModal({ profiles, onSelect }) {
+function ProfileModal({ profiles, onSelect, onProfileUpdated, onProfileDeleted }) {
   const [showForm, setShowForm] = useState(profiles.length === 0);
   const [name, setName]         = useState('');
   const [saving, setSaving]     = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editProfile, setEditProfile] = useState({ name: '', email: '', preferredSubjects: [] });
+
+  useEffect(() => {
+    if (profiles.length > 0) setShowForm(false);
+  }, [profiles.length]);
 
   const handleCreate = async () => {
     if (!name.trim()) return;
@@ -70,6 +76,35 @@ function ProfileModal({ profiles, onSelect }) {
       console.error(e);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const startEdit = (profile) => {
+    setEditingId(profile._id);
+    setEditProfile({
+      name: profile.name || '',
+      email: profile.email || '',
+      preferredSubjects: profile.preferredSubjects || [],
+    });
+  };
+
+  const handleUpdate = async (id) => {
+    if (!editProfile.name.trim() || !editProfile.email.trim()) return;
+    try {
+      const res = await axios.put(`${API_URL}/api/profiles/${id}`, editProfile);
+      onProfileUpdated(res.data);
+      setEditingId(null);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await axios.delete(`${API_URL}/api/profiles/${id}`);
+      onProfileDeleted(id);
+    } catch (e) {
+      console.error(e);
     }
   };
 
@@ -151,11 +186,59 @@ function ProfileModal({ profiles, onSelect }) {
           {!showForm && profiles.length > 0 && (
             <div className="modal-profiles">
               {profiles.map(p => (
-                <button key={p._id} className="modal-profile-btn" onClick={() => onSelect(p)}>
-                  <span className="modal-p-avatar">{p.name[0]?.toUpperCase()}</span>
-                  <span className="modal-p-name">{p.name}</span>
-                  <span className="modal-p-arrow">→</span>
-                </button>
+                <div key={p._id} className="modal-profile-row">
+                  {editingId === p._id ? (
+                    <div className="profile-edit-form">
+                      <input
+                        className="profile-edit-input"
+                        value={editProfile.name}
+                        onChange={e => setEditProfile({ ...editProfile, name: e.target.value })}
+                        placeholder="Name"
+                      />
+                      <input
+                        className="profile-edit-input"
+                        type="email"
+                        value={editProfile.email}
+                        onChange={e => setEditProfile({ ...editProfile, email: e.target.value })}
+                        placeholder="Email"
+                      />
+                      <div className="pref-subjects-label">Preferred subjects:</div>
+                      <div className="pref-subjects">
+                        {['math', 'science', 'english', 'filipino'].map(subj => (
+                          <label key={subj} className="pref-subj-check">
+                            <input
+                              type="checkbox"
+                              checked={editProfile.preferredSubjects.includes(subj)}
+                              onChange={e => {
+                                const updated = e.target.checked
+                                  ? [...editProfile.preferredSubjects, subj]
+                                  : editProfile.preferredSubjects.filter(s => s !== subj);
+                                setEditProfile({ ...editProfile, preferredSubjects: updated });
+                              }}
+                            />
+                            {SUBJECT_META[subj].icon} {SUBJECT_META[subj].label}
+                          </label>
+                        ))}
+                      </div>
+                      <div className="profile-edit-actions">
+                        <button className="btn primary btn-sm" onClick={() => handleUpdate(p._id)}>Save</button>
+                        <button className="btn ghost btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <button className="modal-profile-btn" onClick={() => onSelect(p)}>
+                        <span className="modal-p-avatar">{p.name[0]?.toUpperCase()}</span>
+                        <span className="modal-p-name">{p.name}</span>
+                        <span className="modal-p-arrow">→</span>
+                      </button>
+                      <div className="modal-profile-actions">
+                        <button className="profile-action-btn" title="Edit" onClick={() => startEdit(p)}>✏️</button>
+                        <button className="profile-action-btn delete" title="Delete" onClick={() => handleDelete(p._id)}>🗑️</button>
+                      </div>
+                    </>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -238,6 +321,8 @@ export default function Home() {
   // Profile editing (CRUD)
   const [editingProfileId, setEditingProfileId] = useState(null);
   const [editForm, setEditForm]                 = useState({ name: '', email: '', preferredSubjects: [] });
+  const [editingMaterialId, setEditingMaterialId] = useState(null);
+  const [materialEditForm, setMaterialEditForm]   = useState({ subject: 'math', topic: '', content: '' });
 
   // Forms
   const [profileForm, setProfileForm]   = useState({ name: '', email: '' });
@@ -423,22 +508,30 @@ export default function Home() {
   const handleProfileUpdate = async (id) => {
     try {
       const res = await axios.put(`${API_URL}/api/profiles/${id}`, editForm);
-      setProfiles(prev => prev.map(p => p._id === id ? res.data : p));
-      if (activeProfile?._id === id) setActiveProfile(res.data);
+      updateProfileState(res.data);
       setEditingProfileId(null);
     } catch (e) {
       console.error(e);
     }
   };
 
+  const updateProfileState = (profile) => {
+    setProfiles(prev => prev.map(p => p._id === profile._id ? profile : p));
+    if (activeProfile?._id === profile._id) setActiveProfile(profile);
+  };
+
+  const deleteProfileState = (id) => {
+    setProfiles(prev => prev.filter(p => p._id !== id));
+    if (activeProfile?._id === id) {
+      handleLogout();
+    }
+    if (editingProfileId === id) setEditingProfileId(null);
+  };
+
   const handleProfileDelete = async (id) => {
     try {
       await axios.delete(`${API_URL}/api/profiles/${id}`);
-      setProfiles(prev => prev.filter(p => p._id !== id));
-      if (activeProfile?._id === id) {
-        handleLogout();
-      }
-      if (editingProfileId === id) setEditingProfileId(null);
+      deleteProfileState(id);
     } catch (e) {
       console.error(e);
     }
@@ -456,6 +549,47 @@ export default function Home() {
       await axios.post(`${API_URL}/api/materials`, { ...materialForm, subject, profileId: activeProfile._id });
       setMaterialForm({ ...materialForm, topic: '', content: '' });
       fetchMaterials(selectedSubject, activeProfile._id);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const startMaterialEdit = (material) => {
+    setEditingMaterialId(material._id);
+    setMaterialEditForm({
+      subject: material.subject || 'general',
+      topic: material.topic || '',
+      content: material.content || '',
+    });
+  };
+
+  const handleMaterialUpdate = async (id) => {
+    if (!activeProfile) {
+      setShowProfileModal(true);
+      return;
+    }
+    if (!materialEditForm.topic.trim() || !materialEditForm.content.trim()) return;
+    try {
+      const res = await axios.put(`${API_URL}/api/materials/${id}`, {
+        ...materialEditForm,
+        profileId: activeProfile._id,
+      });
+      setMaterials(prev => prev.map(m => m._id === id ? res.data : m));
+      setEditingMaterialId(null);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleMaterialDelete = async (id) => {
+    if (!activeProfile) {
+      setShowProfileModal(true);
+      return;
+    }
+    try {
+      await axios.delete(`${API_URL}/api/materials/${id}?profileId=${activeProfile._id}`);
+      setMaterials(prev => prev.filter(m => m._id !== id));
+      if (editingMaterialId === id) setEditingMaterialId(null);
     } catch (e) {
       console.error(e);
     }
@@ -526,6 +660,8 @@ export default function Home() {
         <ProfileModal
           profiles={profiles}
           onSelect={handleProfileSelect}
+          onProfileUpdated={updateProfileState}
+          onProfileDeleted={deleteProfileState}
         />
       )}
 
@@ -722,16 +858,76 @@ export default function Home() {
               )}
               {activeProfile ? (
                 <div className="profile-locked-session">
-                  <div className="profile-chip active locked">
-                    <span className="p-avatar">{activeProfile.name?.[0]?.toUpperCase() || '?'}</span>
-                    <span className="p-name">{activeProfile.name}</span>
-                    {activeProfile.preferredSubjects?.length > 0 && (
-                      <span className="p-subj-icons">
-                        {activeProfile.preferredSubjects.map(s => SUBJECT_META[s]?.icon).join('')}
-                      </span>
-                    )}
-                    <span className="p-active-dot">●</span>
-                  </div>
+                  {editingProfileId === activeProfile._id ? (
+                    <div className="profile-edit-form">
+                      <input
+                        className="profile-edit-input"
+                        value={editForm.name}
+                        onChange={e => setEditForm({ ...editForm, name: e.target.value })}
+                        placeholder="Name"
+                      />
+                      <input
+                        className="profile-edit-input"
+                        type="email"
+                        value={editForm.email}
+                        onChange={e => setEditForm({ ...editForm, email: e.target.value })}
+                        placeholder="Email"
+                      />
+                      <div className="pref-subjects-label">Preferred subjects:</div>
+                      <div className="pref-subjects">
+                        {['math', 'science', 'english', 'filipino'].map(subj => (
+                          <label key={subj} className="pref-subj-check">
+                            <input
+                              type="checkbox"
+                              checked={editForm.preferredSubjects.includes(subj)}
+                              onChange={e => {
+                                const updated = e.target.checked
+                                  ? [...editForm.preferredSubjects, subj]
+                                  : editForm.preferredSubjects.filter(s => s !== subj);
+                                setEditForm({ ...editForm, preferredSubjects: updated });
+                              }}
+                            />
+                            {SUBJECT_META[subj].icon} {SUBJECT_META[subj].label}
+                          </label>
+                        ))}
+                      </div>
+                      <div className="profile-edit-actions">
+                        <button className="btn primary btn-sm" onClick={() => handleProfileUpdate(activeProfile._id)}>Save</button>
+                        <button className="btn ghost btn-sm" onClick={() => setEditingProfileId(null)}>Cancel</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="profile-chip active locked">
+                        <span className="p-avatar">{activeProfile.name?.[0]?.toUpperCase() || '?'}</span>
+                        <span className="p-name">{activeProfile.name}</span>
+                        {activeProfile.preferredSubjects?.length > 0 && (
+                          <span className="p-subj-icons">
+                            {activeProfile.preferredSubjects.map(s => SUBJECT_META[s]?.icon).join('')}
+                          </span>
+                        )}
+                        <span className="p-active-dot">●</span>
+                      </div>
+                      <div className="profile-edit-actions">
+                        <button
+                          className="btn ghost btn-sm"
+                          onClick={() => {
+                            setEditingProfileId(activeProfile._id);
+                            setEditForm({
+                              name: activeProfile.name,
+                              email: activeProfile.email,
+                              preferredSubjects: activeProfile.preferredSubjects || [],
+                            });
+                          }}
+                        >
+                          Edit Profile
+                        </button>
+                        <button className="btn ghost btn-sm" onClick={() => handleProfileDelete(activeProfile._id)}>
+                          Delete
+                        </button>
+                      </div>
+                    </>
+                  )}
                   <div className="session-lock-note">
                     Your workspace is locked to this profile. Log out first to use another student profile.
                   </div>
@@ -1061,12 +1257,48 @@ export default function Home() {
                 ) : (
                   materials.map(m => (
                     <div key={m._id} className="material-item">
-                      <div className="material-subject-tag">
-                        {SUBJECT_META[m.subject]?.icon}{' '}
-                        {SUBJECT_META[m.subject]?.label || formatLabel(m.subject)}
-                      </div>
-                      <strong className="material-topic">{m.topic}</strong>
-                      <div className="material-content">{m.content}</div>
+                      {editingMaterialId === m._id ? (
+                        <div className="profile-edit-form">
+                          <select
+                            className="profile-edit-input"
+                            value={materialEditForm.subject}
+                            onChange={e => setMaterialEditForm({ ...materialEditForm, subject: e.target.value })}
+                          >
+                            {Object.keys(SUBJECT_META).map(subject => (
+                              <option key={subject} value={subject}>{SUBJECT_META[subject].label}</option>
+                            ))}
+                          </select>
+                          <input
+                            className="profile-edit-input"
+                            value={materialEditForm.topic}
+                            onChange={e => setMaterialEditForm({ ...materialEditForm, topic: e.target.value })}
+                            placeholder="Topic or title"
+                          />
+                          <textarea
+                            className="profile-edit-input"
+                            value={materialEditForm.content}
+                            onChange={e => setMaterialEditForm({ ...materialEditForm, content: e.target.value })}
+                            rows={3}
+                          />
+                          <div className="profile-edit-actions">
+                            <button className="btn primary btn-sm" onClick={() => handleMaterialUpdate(m._id)}>Save</button>
+                            <button className="btn ghost btn-sm" onClick={() => setEditingMaterialId(null)}>Cancel</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="material-subject-tag">
+                            {SUBJECT_META[m.subject]?.icon}{' '}
+                            {SUBJECT_META[m.subject]?.label || formatLabel(m.subject)}
+                          </div>
+                          <strong className="material-topic">{m.topic}</strong>
+                          <div className="material-content">{m.content}</div>
+                          <div className="flashcard-actions">
+                            <button className="ask-about-btn" onClick={() => startMaterialEdit(m)} title="Edit note">Edit</button>
+                            <button className="delete-card-btn" onClick={() => handleMaterialDelete(m._id)} title="Delete">✕</button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   ))
                 )}

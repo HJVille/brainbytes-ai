@@ -6,7 +6,16 @@ An AI-powered tutoring platform for Filipino students (ages 12–22), built with
 
 | Name | Role | Email |
 |---|---|---|
-| HJVille | Full-Stack / DevOps | lr.hjvillegas@mmdc.mcl.edu.ph |
+| Harty Joy G. Villegas | Full-Stack / DevOps, implementation, testing, documentation finalization, repository maintenance | lr.hjvillegas@mmdc.mcl.edu.ph |
+| Broose Henrik Membreve | Milestone 1 draft demo video support | N/A |
+
+## Milestone 1 Contribution Notes
+
+Harty Joy G. Villegas implemented the Week 1 to Week 3 project tasks, including the Docker setup, frontend and backend containers, MongoDB Atlas integration, AI tutor features, profile and learning material endpoints, chat persistence, validation, health checks, and responsive frontend updates.
+
+After the Week 1 to Week 3 documentation draft was prepared, Broose Henrik Membreve joined for Milestone 1 draft support and created the demo video for the draft submission.
+
+Harty Joy G. Villegas continued the Week 4 work, including final container testing, Hadolint checks, Trivy scans, image validation, persistence testing, final documentation updates, and GitHub push/commit preparation.
 
 ---
 
@@ -52,7 +61,25 @@ This starts two containers:
 
 The database is hosted on MongoDB Atlas (cloud) — no local database container is needed.
 
-### 4. Stop the application
+### 4. Verify container communication
+
+Open a second terminal while the containers are running:
+
+```bash
+docker-compose ps
+curl http://localhost:3000/api/health
+curl "http://localhost:3000/api/profiles"
+```
+
+For the Week 3 chat persistence test, run:
+
+```bash
+docker-compose exec backend node tests/chat.test.js
+```
+
+This test checks the backend health endpoint, creates a temporary student profile, sends a chat message, confirms the message history was saved in MongoDB Atlas, verifies empty-message validation, and removes the temporary profile.
+
+### 5. Stop the application
 
 ```bash
 docker-compose down
@@ -66,11 +93,28 @@ Data is stored in MongoDB Atlas and is not affected by stopping the containers.
 
 Base URL: `http://localhost:3000`
 
+### Health Check
+
+#### `GET /api/health`
+
+Returns the backend container status and database connection state.
+
+**Example response:**
+```json
+{
+  "status": "ok",
+  "database": "connected",
+  "timestamp": "2026-05-25T00:00:00.000Z"
+}
+```
+
+---
+
 ### Messages
 
 #### `GET /api/messages`
 
-Returns all stored messages. Optionally filter by subject.
+Returns stored messages for a student profile. Optionally filter by subject and paginate the history.
 
 **Query parameters:**
 
@@ -78,10 +122,12 @@ Returns all stored messages. Optionally filter by subject.
 |---|---|---|
 | `subject` | string | Filter by subject (`math`, `science`, `english`, `filipino`) |
 | `profileId` | string | Required. Filter messages by student profile ID |
+| `limit` | number | Optional. Number of messages to return, maximum `100` |
+| `skip` | number | Optional. Number of recent messages to skip before returning results |
 
 **Example request:**
 ```
-GET /api/messages?subject=math&profileId=664abc...
+GET /api/messages?subject=math&profileId=664abc...&limit=20&skip=0
 ```
 
 **Example response:**
@@ -112,7 +158,7 @@ GET /api/messages?subject=math&profileId=664abc...
 
 #### `POST /api/messages`
 
-Sends a user message and returns both the saved user message and the AI-generated response.
+Sends a user message and returns both the saved user message and the tutor response.
 
 **Request body:**
 ```json
@@ -250,6 +296,35 @@ GET /api/materials?profileId=664abc...&subject=science
 
 ---
 
+#### `PUT /api/materials/:id`
+
+Updates an existing learning material for the active student profile.
+
+**Request body:**
+```json
+{
+  "subject": "science",
+  "topic": "Updated Water Cycle",
+  "content": "Water moves through evaporation, condensation, and precipitation.",
+  "profileId": "664abc..."
+}
+```
+
+---
+
+#### `DELETE /api/materials/:id`
+
+Deletes a learning material for the active student profile.
+
+**Example request:**
+```
+DELETE /api/materials/664abc...?profileId=664abc...
+```
+
+**Response:** `200 OK` — `{ "message": "Learning material deleted" }`
+
+---
+
 ### Flashcards
 
 #### `POST /api/flashcards`
@@ -316,6 +391,10 @@ Stores every chat message (both user and AI).
 | `profileId` | ObjectId | Reference to the student profile (required by API) |
 | `createdAt` | Date | Auto-set timestamp |
 
+**Indexes and validation:**
+- `profileId` and `{ profileId, createdAt }` are indexed for faster chat history retrieval.
+- Message text is required, trimmed, and limited to 1000 characters.
+
 ### `userprofiles`
 
 Stores student profile information.
@@ -326,6 +405,8 @@ Stores student profile information.
 | `email` | String | Student's email address (required) |
 | `preferredSubjects` | [String] | List of subjects the student studies |
 | `createdAt` | Date | Auto-set timestamp |
+
+**Validation:** Name and email are required, trimmed, and length-limited.
 
 ### `learningmaterials`
 
@@ -339,6 +420,10 @@ Stores reviewer notes and study materials.
 | `profileId` | ObjectId | Reference to the student profile (required by API) |
 | `createdAt` | Date | Auto-set timestamp |
 
+**Indexes and validation:**
+- `{ profileId, subject, createdAt }` is indexed for profile and subject filtering.
+- Subject, topic, and content are required and trimmed.
+
 ### `flashcards`
 
 Stores flashcard question-and-answer pairs for self-testing.
@@ -350,6 +435,10 @@ Stores flashcard question-and-answer pairs for self-testing.
 | `subject` | String | Subject category (default: `general`) |
 | `profileId` | ObjectId | Reference to the student profile (required by API) |
 | `createdAt` | Date | Auto-set timestamp |
+
+**Indexes and validation:**
+- `{ profileId, subject, createdAt }` is indexed for profile and subject filtering.
+- Question and answer are required, trimmed, and length-limited.
 
 ---
 
@@ -416,3 +505,68 @@ Hugging Face API (15s timeout)
     ├─ Success ──▶ Return API response
     └─ Fail / Timeout ──▶ Return generic subject fallback
 ```
+
+---
+
+## Week 3 Enhancements: Chat Persistence and Container Readiness
+
+Week 3 focuses on complete chat functionality, database-backed message history, cross-platform support, container optimization, and container communication testing.
+
+### Complete Chat Functionality
+
+- The frontend chat interface sends user messages to the backend through `POST /api/messages`.
+- The backend saves both the student message and the AI response in MongoDB Atlas.
+- The frontend retrieves conversation history through `GET /api/messages`.
+- Messages are separated by `profileId`, so each student profile has its own chat history.
+- The UI includes typing feedback while the AI response is loading.
+
+### Message Persistence
+
+The `messages` collection stores every chat entry with:
+
+- `text`
+- `isUser`
+- `subject`
+- `questionType`
+- `sentiment`
+- `profileId`
+- `createdAt`
+
+For Week 3 database best practices, the backend now includes:
+
+- Required and trimmed message text
+- 1000-character message limit
+- ObjectId validation for profile-based routes
+- Indexed message history queries using `profileId` and `createdAt`
+- Optional `limit` and `skip` query parameters for message history pagination
+
+### Cross-Platform Support
+
+The frontend uses responsive CSS media queries so the same app works across desktop and mobile browser widths. The chat panel, dashboard cards, subject filter, profile section, notes, and flashcards adjust for smaller screens.
+
+### Container Optimization
+
+The Docker setup includes:
+
+- `.dockerignore` files for frontend and backend image cleanup
+- Non-root users inside both containers
+- Restart policy: `unless-stopped`
+- Resource limits for frontend and backend containers
+- Health checks for backend and frontend readiness
+
+### Container Communication Testing
+
+Run these checks while Docker Compose is active:
+
+```bash
+docker-compose ps
+curl http://localhost:3000/api/health
+curl http://localhost:8080
+docker-compose exec backend node tests/chat.test.js
+```
+
+Expected result:
+
+- Backend health endpoint returns `status: "ok"`
+- Frontend serves the Next.js app on port `8080`
+- Backend test confirms chat messages are saved and retrieved from MongoDB Atlas

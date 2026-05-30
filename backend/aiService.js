@@ -122,6 +122,7 @@ const MATH_KB = {
 
 // ── English Knowledge Base ────────────────────────────────────────────────────
 const ENGLISH_KB = {
+  noun: 'A noun is a word that names a person, place, thing, animal, or idea.\n\nExamples:\n• Person: teacher, student, doctor\n• Place: school, Manila, park\n• Thing: book, pencil, phone\n• Animal: dog, cat, bird\n• Idea: love, freedom, honesty',
   metaphor: 'A metaphor directly compares two unlike things by saying one IS the other — without "like" or "as."\n\nExamples:\n• "Life is a rollercoaster"\n• "The classroom was a zoo"\n• "Time is money"\n• "Her voice is music to my ears"\n\nTip: Metaphors make writing more vivid and powerful!',
   simile: 'A simile compares two unlike things using "like" or "as."\n\nExamples:\n• "He runs as fast as a cheetah"\n• "The water was like glass"\n• "She is as brave as a lion"\n\nTip: Simile has an "i" — think "I am LIKE something." Metaphor says you ARE it.',
   parts_of_speech: 'The 8 parts of speech in English:\n\n1. Noun – person, place, thing, idea (dog, school, love)\n2. Pronoun – replaces a noun (he, she, it, they)\n3. Verb – shows action or state (run, is, seem)\n4. Adjective – describes a noun (tall, blue, happy)\n5. Adverb – modifies a verb or adjective (quickly, very)\n6. Preposition – shows relationship (in, on, at, between)\n7. Conjunction – connects clauses (and, but, because)\n8. Interjection – expresses emotion (Oh!, Wow!, Oops!)',
@@ -134,6 +135,22 @@ const ENGLISH_KB = {
 
 // ── Pattern matching helper ───────────────────────────────────────────────────
 function findInKB(lowerQ) {
+  const simpleMath = lowerQ.match(/(?:what is|calculate|solve)?\s*(-?\d+(?:\.\d+)?)\s*([+\-*x×\/])\s*(-?\d+(?:\.\d+)?)\??$/i);
+  if (simpleMath) {
+    const left = Number(simpleMath[1]);
+    const op = simpleMath[2];
+    const right = Number(simpleMath[3]);
+    let answer;
+    if (op === '+') answer = left + right;
+    if (op === '-') answer = left - right;
+    if (op === '*' || op === 'x' || op === '×') answer = left * right;
+    if (op === '/') {
+      if (right === 0) return 'You cannot divide by zero because division by zero is undefined.';
+      answer = left / right;
+    }
+    if (answer !== undefined) return `${left} ${op} ${right} = ${answer}`;
+  }
+
   // Filipino word definition patterns
   const defPatterns = [
     /(?:ibig sabihin|kahulugan|meaning|what does|what is the meaning of)\s+(?:ng\s+|of\s+)?["""']?(\w+)/i,
@@ -209,6 +226,7 @@ function findInKB(lowerQ) {
   if (lowerQ.includes('tense') || lowerQ.includes('past tense') || lowerQ.includes('future tense')) return ENGLISH_KB.tenses;
   if (lowerQ.includes('figurative') || lowerQ.includes('figures of speech')) return ENGLISH_KB.figurative_language;
   if (lowerQ.includes('active voice') || lowerQ.includes('passive voice')) return ENGLISH_KB.active_passive;
+  if (lowerQ.match(/\bnoun\b/) || lowerQ.includes('what is noun')) return ENGLISH_KB.noun;
 
   // Advanced Math
   if (lowerQ.includes('trigonometry') || lowerQ.includes('soh cah toa') || lowerQ.includes('sohcahtoa') || lowerQ.includes('sin cos tan') || lowerQ.includes('sinθ') || lowerQ.includes('cosθ')) return MATH_ADVANCED_KB.trigonometry;
