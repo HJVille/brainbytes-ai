@@ -1,4 +1,10 @@
 # BrainBytes AI Tutoring Platform
+## CI/CD Status
+
+| Workflow | Status |
+|---|---|
+| Main CI/CD | [![BrainBytes CI/CD](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml) |
+| Deploy | [![BrainBytes Deploy](https://github.com/HJVille/brainbytes-ai/actions/workflows/deploy.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/deploy.yml) |
 
 An AI-powered tutoring platform for Filipino students (ages 12–22), built with a multi-container Docker setup using Next.js, Node.js, and MongoDB.
 
@@ -571,3 +577,28 @@ Expected result:
 - Backend health endpoint returns `status: "ok"`
 - Frontend serves the Next.js app on port `8080`
 - Backend test confirms chat messages are saved and retrieved from MongoDB Atlas
+## CI/CD Pipeline
+
+This project uses GitHub Actions for automated code quality checks and deployment.
+See [cicd-documentation.md](./cicd-documentation.md) for the full breakdown.
+
+### Pipeline Stages
+1. **Lint** — ESLint + Prettier formatting check
+2. **Security** — npm audit + secret/large file scanning
+3. **Test** — Syntax validation on Node 18 and Node 20
+4. **Build** — Docker image builds with layer caching
+
+### Running a Workflow Manually
+1. Go to the **Actions** tab on GitHub
+2. Select a workflow from the left sidebar
+3. Click **Run workflow**
+
+## Week 5 Changes
+
+- Added `.github/workflows/main.yml` — CI pipeline with lint, security, test, and build jobs
+- Added `.github/workflows/deploy.yml` — Deployment pipeline for test environment
+- Added ESLint configuration for backend and frontend
+- Added Prettier formatting configuration
+- Added `deploy.sh` deployment script
+- Added issue templates for bug reports and feature requests
+- Added `cicd-documentation.md` with full pipeline documentation
