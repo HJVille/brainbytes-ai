@@ -1,12 +1,8 @@
 services:
-  # Frontend container
   frontend:
     build: ./frontend
     ports:
       - "8080:3000"
-    volumes:
-      - ./frontend:/usr/src/app
-      - /usr/src/app/node_modules
     depends_on:
       backend:
         condition: service_healthy
@@ -20,17 +16,12 @@ services:
       timeout: 5s
       retries: 10
 
-  # Backend API container
   backend:
     build: ./backend
     ports:
       - "3000:3000"
-    volumes:
-      - ./backend:/usr/src/app
-      - /usr/src/app/node_modules
-    environment:
-      - HUGGINGFACE_TOKEN=${HUGGINGFACE_TOKEN}
-      - MONGODB_URI=${MONGODB_URI}
+    env_file:
+      - .env
     restart: unless-stopped
     cpus: 0.50
     mem_limit: 512m
