@@ -1,0 +1,69 @@
+name: BrainBytes Deploy
+
+on:
+  push:
+    branches: [main, development]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'test'
+        type: choice
+        options:
+          - test
+          - staging
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  deploy:
+    name: Deploy to Test Environment
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configure deployment environment variables
+        run: |
+          echo "DEPLOY_TIME=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_ENV
+          echo "DEPLOY_SHA=${{ github.sha }}" >> $GITHUB_ENV
+          echo "DEPLOY_BRANCH=${{ github.ref_name }}" >> $GITHUB_ENV
+
+      - name: Print deployment info
+        run: |
+          echo "Environment : test"
+          echo "Branch      : $DEPLOY_BRANCH"
+          echo "Commit SHA  : $DEPLOY_SHA"
+          echo "Deploy Time : $DEPLOY_TIME"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Create .env file
+        run: |
+          echo "HUGGINGFACE_TOKEN=${{ secrets.HUGGINGFACE_TOKEN }}" >> .env
+          echo "MONGODB_URI=${{ secrets.MONGODB_URI }}" >> .env
+
+      - name: Build Docker images
+        run: docker compose build
+
+      - name: Run deployment script
+        run: |
+          echo "Deploying BrainBytes to test environment..."
+          echo "Future milestone: this will deploy to Oracle Cloud."
+
+      - name: Write deployment summary
+        run: |
+          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "| Field | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | $DEPLOY_BRANCH |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | $DEPLOY_SHA |" >> $GITHUB_STEP_SUMMARY
+          echo "| Time | $DEPLOY_TIME |" >> $GITHUB_STEP_SUMMARY
