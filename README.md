@@ -591,4 +591,4 @@ See [cicd-documentation.md](./cicd-documentation.md) for the full breakdown.
 - Added `.github/workflows/main.yml` — CI pipeline with lint, security, test, and build jobs
 - Added `.github/workflows/deploy.yml` — Deployment pipeline for test environment
 - Added ESLint configuration for backend and frontend
-- Added Prettier forma
+- Added Prettier forma# week7 pipeline test
