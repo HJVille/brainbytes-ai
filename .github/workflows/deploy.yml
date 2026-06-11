@@ -16,6 +16,7 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RAILWAY_PROJECT_ID: 18b87060-1328-4b72-8ab5-ab7f802bf1f2
 
 jobs:
   test-backend:
