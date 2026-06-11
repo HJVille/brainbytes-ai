@@ -68,11 +68,11 @@ jobs:
       - name: Deploy backend to staging
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
-        run: railway up --service backend --detach
+        run: railway up --service brainbytes-ai --detach
       - name: Deploy frontend to staging
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
-        run: railway up --service frontend --detach
+        run: railway up --service glistening-endurance --detach
       - name: Write deployment summary
         run: |
           echo "## Staging Deployment Summary" >> $GITHUB_STEP_SUMMARY
@@ -96,11 +96,11 @@ jobs:
       - name: Deploy backend to production
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
-        run: railway up --service backend --detach
+        run: railway up --service brainbytes-ai --detach
       - name: Deploy frontend to production
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
-        run: railway up --service frontend --detach
+        run: railway up --service glistening-endurance --detach
       - name: Write deployment summary
         run: |
           echo "## Production Deployment Summary" >> $GITHUB_STEP_SUMMARY
