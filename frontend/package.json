@@ -5,7 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage"
   },
   "dependencies": {
     "axios": "^0.24.0",
@@ -14,5 +17,16 @@
     "next": "^12.0.0",
     "react": "^17.0.2",
     "react-dom": "^17.0.2"
+  },
+  "devDependencies": {
+    "jest": "^27.0.0",
+    "jest-environment-jsdom": "^27.0.0",
+    "@testing-library/react": "^12.0.0",
+    "@testing-library/jest-dom": "^5.0.0",
+    "@testing-library/user-event": "^13.0.0",
+    "babel-jest": "^27.0.0",
+    "@babel/core": "^7.0.0",
+    "@babel/preset-env": "^7.0.0",
+    "@babel/preset-react": "^7.0.0"
   }
 }

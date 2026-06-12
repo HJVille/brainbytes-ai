@@ -1,4 +1,7 @@
 # BrainBytes AI Tutoring Platform
+
+[![BrainBytes CI](https://github.com/HJVille/brainbytes-ai-week-5/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai-week-5/actions/workflows/main.yml)
+
 ## CI/CD Status
 
 | Workflow | Status |
@@ -12,17 +15,7 @@ An AI-powered tutoring platform for Filipino students (ages 12–22), built with
 
 | Name | Role | Email |
 |---|---|---|
-| Harty Joy G. Villegas | Full-Stack / DevOps, implementation, testing, documentation finalization, repository maintenance | lr.hjvillegas@mmdc.mcl.edu.ph |
-| Broose Henrik Membreve | Milestone 1 draft demo video support | lr.bhmembreve@mmdc.mcl.edu.ph
- |
-
-## Milestone 1 Contribution Notes
-
-Harty Joy G. Villegas implemented the Week 1 to Week 3 project tasks, including the Docker setup, frontend and backend containers, MongoDB Atlas integration, AI tutor features, profile and learning material endpoints, chat persistence, validation, health checks, and responsive frontend updates.
-
-After the Week 1 to Week 3 documentation draft was prepared, Broose Henrik Membreve joined for Milestone 1 draft support and created the demo video for the draft submission.
-
-Harty Joy G. Villegas continued the Week 4 work, including final container testing, Hadolint checks, Trivy scans, image validation, persistence testing, final documentation updates, and GitHub push/commit preparation.
+| HJVille | Full-Stack / DevOps | lr.hjvillegas@mmdc.mcl.edu.ph |
 
 ---
 
@@ -598,7 +591,4 @@ See [cicd-documentation.md](./cicd-documentation.md) for the full breakdown.
 - Added `.github/workflows/main.yml` — CI pipeline with lint, security, test, and build jobs
 - Added `.github/workflows/deploy.yml` — Deployment pipeline for test environment
 - Added ESLint configuration for backend and frontend
-- Added Prettier formatting configuration
-- Added `deploy.sh` deployment script
-- Added issue templates for bug reports and feature requests
-- Added `cicd-documentation.md` with full pipeline documentation
+- Added Prettier forma# week7 pipeline test
