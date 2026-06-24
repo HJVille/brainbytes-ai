@@ -1,6 +1,6 @@
 # BrainBytes AI Tutoring Platform
 
-[![BrainBytes CI](https://github.com/HJVille/brainbytes-ai-week-5/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai-week-5/actions/workflows/main.yml)
+[![BrainBytes CI](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml)
 
 ## CI/CD Status
 
