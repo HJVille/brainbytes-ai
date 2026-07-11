@@ -176,7 +176,11 @@ Rollback is still a manual, dashboard-only action — the pipeline does not perf
 4. Find the last known-good deployment
 5. Click the three-dot menu (⋯) → **Rollback to this deployment**
 
-Railway will immediately re-deploy the previous image without a code change. This is a known gap — rollback triggered from the pipeline (e.g. `workflow_dispatch` running `railway rollback`) is listed as future work below.
+Railway will immediately re-deploy the previous image without a code change.
+
+**Why this isn't automated from the pipeline:** there is no `railway rollback <deployment-id>` CLI command. `railway redeploy` only re-runs the *current* deployment again — it can't target an older one. The only way to roll back to a specific prior deployment is the dashboard action above, or Railway's GraphQL API directly (which would need careful testing against a real account before being trusted in an unattended pipeline). This was checked deliberately rather than assumed — see Known Limitations below.
+
+Both deploy jobs now pull the last 20 lines of the backend's Railway logs into the GitHub Actions step summary automatically (`railway logs --service brainbytes-ai --lines 20`), so a quick check no longer requires opening the Railway dashboard — full log history still lives there, this is just a fast first look.
 
 ---
 
@@ -204,7 +208,7 @@ Railway will immediately re-deploy the previous image without a code change. Thi
 | Build job fails on Trivy (CRITICAL) | Check the `trivy-reports` artifact; usually means the `node:20-alpine` base image needs a `docker pull`/rebuild to pick up patched OS packages |
 | Build job fails on Docker build | Run `docker-compose build` locally to reproduce |
 | Deploy job fails — token error | Confirm `RAILWAY_TOKEN_STAGING` / `RAILWAY_TOKEN_PRODUCTION` secrets are set correctly |
-| Deploy job fails on health check | Confirm `BACKEND_HEALTH_URL` is set for that GitHub Environment; check Railway **Logs** tab for startup errors |
+| Deploy job fails on health check | Confirm `BACKEND_HEALTH_URL` is set for that GitHub Environment; check the "Recent Backend Logs" section of the run's step summary, or Railway's **Logs** tab, for startup errors |
 | Deploy job fails on API smoke test | `/api/profiles` isn't returning a JSON array — check Railway logs, likely a MongoDB connection issue post-deploy |
 | Deploy job fails on UI smoke test | Confirm `FRONTEND_URL` is set for that GitHub Environment; the frontend may have deployed but failed to build/render — check Railway logs for the frontend service |
 | Build job fails on GHCR push | Confirm the `build` job still has `permissions: packages: write` — GHCR pushes need that scope on `GITHUB_TOKEN` |
@@ -219,7 +223,7 @@ Railway will immediately re-deploy the previous image without a code change. Thi
 These are gaps identified during the Milestone 2 review that are tracked but not yet implemented:
 
 - **Railway still doesn't deploy from the GHCR image.** Images are built, scanned, and pushed to GHCR now, but `railway up` still triggers Railway's own build from source in the same run. Closing this needs a live reconfiguration of the Railway services (switch from "build from repo" to "deploy from registry image"), done deliberately with someone watching, not blind from a pipeline change.
-- **Pipeline-triggered rollback:** add a `workflow_dispatch` option that runs `railway rollback` via the CLI, so rollback doesn't require going into the Railway dashboard.
+- **Pipeline-triggered rollback:** confirmed via Railway's own CLI docs that no command exists to redeploy an arbitrary older deployment (`railway redeploy` only repeats the current one). Building this would mean calling Railway's GraphQL API directly with a specific deployment ID — not attempted here since it needs testing against a real account before it belongs in an unattended pipeline. Rollback stays dashboard-only for now.
 - **Auto-scaling is not available on the current plan.** Railway's autoscaler (CPU-based instance scaling) is a Pro-tier feature ($20/month); this project is on the free/Hobby tier. Manually setting a fixed replica count is possible even on Hobby, but that's redundancy, not elasticity. Upgrading plans is a cost decision, not a pipeline change.
 - **Web application firewall in front of the backend.**
 - **Full E2E test coverage.** The Playwright test added post-MS2-review covers one smoke-level check (homepage renders); it is not a substitute for a real end-to-end suite covering chat, profiles, flashcards, and notes.

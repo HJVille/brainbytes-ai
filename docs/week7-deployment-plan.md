@@ -169,6 +169,8 @@ This is a change from the earlier two-workflow setup, where `deploy.yml` ran ind
 3. Find last known-good deployment
 4. Click three-dot menu → Rollback to this deployment
 
+This stays a manual, dashboard-only step. Checked deliberately rather than assumed: the Railway CLI has no command to redeploy an arbitrary older deployment (`railway redeploy` only repeats the current one), so scripting this into the pipeline would require calling Railway's GraphQL API directly — not attempted without testing it against a real account first.
+
 ---
 
 ## 5. Testing and Validation
@@ -200,7 +202,7 @@ The remaining two manual checks (profile creation, chat response) are mutating o
 
 ### Viewing Logs
 
-Railway dashboard → project → service → Logs tab
+Railway dashboard → project → service → Logs tab. The last 20 lines of backend logs are also pulled automatically into the GitHub Actions step summary at the end of every deploy job, for a quick first look without leaving the Actions tab.
 
 ### Monitoring
 

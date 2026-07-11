@@ -335,6 +335,16 @@ jobs:
           E2E_BASE_URL: ${{ vars.FRONTEND_URL }}
         run: npx playwright test
 
+      - name: Fetch recent backend logs
+        if: always()
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
+        run: |
+          echo "## Recent Backend Logs" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          railway logs --service brainbytes-ai --lines 20 >> $GITHUB_STEP_SUMMARY 2>&1 || echo "(could not fetch logs)" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
       - name: Write deployment summary
         if: always()
         run: |
@@ -409,6 +419,16 @@ jobs:
         env:
           E2E_BASE_URL: ${{ vars.FRONTEND_URL }}
         run: npx playwright test
+
+      - name: Fetch recent backend logs
+        if: always()
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
+        run: |
+          echo "## Recent Backend Logs" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          railway logs --service brainbytes-ai --lines 20 >> $GITHUB_STEP_SUMMARY 2>&1 || echo "(could not fetch logs)" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
 
       - name: Write deployment summary
         if: always()
