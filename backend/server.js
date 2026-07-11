@@ -12,8 +12,6 @@ app.use(express.json());
 aiService.initializeAI();
 
 mongoose.connect(process.env.MONGODB_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
   retryWrites: true
 }).then(() => {
   console.log('Connected to MongoDB Atlas');

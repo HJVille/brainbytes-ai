@@ -11,20 +11,24 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "testPathIgnorePatterns": ["/node_modules/"],
+    "testPathIgnorePatterns": [
+      "/node_modules/"
+    ],
     "testTimeout": 30000,
-    "testMatch": ["**/__tests__/**/*.test.js"]
+    "testMatch": [
+      "**/__tests__/**/*.test.js"
+    ]
   },
   "dependencies": {
-    "axios": "^0.24.0",
+    "axios": "^1.18.1",
     "cors": "^2.8.5",
     "express": "^4.17.1",
-    "mongoose": "^5.13.7",
+    "mongoose": "^9.7.4",
     "node-fetch": "^2.6.7"
   },
   "devDependencies": {
     "jest": "^29.0.0",
-    "supertest": "^6.3.0",
-    "mongodb-memory-server": "^9.0.0"
+    "mongodb-memory-server": "^9.0.0",
+    "supertest": "^6.3.0"
   }
 }

@@ -17,6 +17,16 @@ beforeAll(async () => {
   });
   process.env.MONGODB_URI = mongoServer.getUri();
   app = require('../server');
+
+  // server.js kicks off mongoose.connect() without awaiting it (fine for
+  // production startup), so wait here for the connection to actually be
+  // ready before any test fires a request against it.
+  if (mongoose.connection.readyState !== 1) {
+    await new Promise((resolve, reject) => {
+      mongoose.connection.once('connected', resolve);
+      mongoose.connection.once('error', reject);
+    });
+  }
 }, 60000);
 
 afterEach(async () => {
