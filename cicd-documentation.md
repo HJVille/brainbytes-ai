@@ -17,8 +17,12 @@ push / PR
     │
     ├── lint ─────────────────────────┐
     ├── test-backend (Node 18 + 20) ──┤
-    ├── test-frontend ────────────────┤──→ build (Docker images + Trivy scan) ──→ deploy-staging   (branch: development)
-    └── security (audit + gitleaks) ──┘                                       └─→ deploy-production (branch: main)
+    ├── test-frontend ────────────────┤──→ build (Docker images + Trivy scan + push to GHCR) ──→ deploy-staging   (branch: development)
+    └── security (audit + gitleaks) ──┘                                                       └─→ deploy-production (branch: main)
+                                                                                                    │
+                                                                                                    ├── wait for /api/health
+                                                                                                    ├── post-deploy API smoke test
+                                                                                                    └── post-deploy UI smoke test (Playwright)
 ```
 
 Every job in the first four columns must pass before `build` runs. `build` must pass (including the Trivy scan) before either deploy job runs. There is no path from a push to a live deployment that skips a failing check.
@@ -38,8 +42,8 @@ Every job in the first four columns must pass before `build` runs. `build` must 
 | `test-backend` | Runs Jest + Supertest on Node 18 and Node 20 via a matrix; uploads coverage | Yes |
 | `test-frontend` | Runs React Testing Library tests on Node 20; uploads coverage | Yes |
 | `security` | Runs `npm audit --audit-level=high` on backend and frontend, and `gitleaks` secret scanning across the commit history | **Yes** — audit no longer silenced with `\|\| true`; a leaked key or a HIGH/CRITICAL CVE in a dependency now fails the job |
-| `build` | Builds backend and frontend Docker images, verifies `docker compose config`, then runs Trivy against both images | CRITICAL vulnerabilities fail the job; HIGH vulnerabilities are written to an artifact report but don't block (see note below) |
-| `deploy-staging` | Deploys both services to Railway staging, then polls `/api/health` until it reports `ok` (or fails after 150s) | Only runs if `build` passed, and only on the `development` branch (or manual dispatch) |
+| `build` | Builds backend and frontend Docker images, verifies `docker compose config`, runs Trivy against both images, then pushes both to GitHub Container Registry (GHCR) | CRITICAL vulnerabilities fail the job before anything is pushed; HIGH vulnerabilities are written to an artifact report but don't block (see note below) |
+| `deploy-staging` | Deploys both services to Railway staging, polls `/api/health` until healthy, then runs a post-deploy API smoke test and a Playwright UI smoke test against the live URLs | Only runs if `build` passed, and only on the `development` branch (or manual dispatch) |
 | `deploy-production` | Same as above, targeting production, gated on the `main` branch | Only runs if `build` passed |
 
 **Why CRITICAL blocks but HIGH doesn't:** a hard "zero HIGH vulnerabilities" gate on a Node base image is unrealistic to keep green continuously and would make the pipeline flaky for reasons outside this project's control. CRITICAL findings fail the build; HIGH findings are visible in the `trivy-reports` artifact every run so they aren't silently ignored, just not build-blocking. This replaces the old approach of manually running Trivy once and committing static `trivy-backend-result.txt` / `trivy-frontend-result.txt` files to the repo root — those are now generated fresh on every build instead.
@@ -48,9 +52,11 @@ Every job in the first four columns must pass before `build` runs. `build` must 
 
 ## What the `build` job's Docker images are actually used for
 
-**Important limitation, stated plainly:** the images built in the `build` job (`brainbytes-backend:ci`, `brainbytes-frontend:ci`) are **not** the images that get deployed. They exist only to (a) prove the Dockerfiles still build cleanly and (b) give Trivy something to scan before code reaches `main`. The `deploy-staging`/`deploy-production` jobs upload raw source to Railway via `railway up`, and **Railway performs its own independent build from that source** — it does not pull the image built earlier in the same pipeline run.
+The images built in the `build` job (`brainbytes-backend:ci`, `brainbytes-frontend:ci`) are scanned with Trivy and then pushed to GHCR at `ghcr.io/<owner>/brainbytes-ai-backend` and `ghcr.io/<owner>/brainbytes-ai-frontend`, tagged both `:latest` and `:<commit-sha>`.
 
-This means the `build` job is a pre-flight verification/scan gate, not part of the actual deployment artifact chain. Making the built-and-scanned image the literal thing that ships would require pushing it to a container registry (e.g. GHCR) and reconfiguring Railway to deploy from that registry image instead of from source — a bigger infrastructure change than fits this milestone's timeline. It's tracked as planned future work below.
+**Important limitation, still stated plainly:** pushing to GHCR is only half of the registry-based deployment recommendation. **Railway still does not pull these images.** The `deploy-staging`/`deploy-production` jobs upload raw source to Railway via `railway up`, and Railway performs its own independent build from that source — it does not consume the image pushed to GHCR in the same run. So the scanned image now exists somewhere durable and versioned (useful on its own for traceability — "what did commit X's image actually contain"), but it still isn't the literal artifact that ends up running in production.
+
+Closing this fully requires reconfiguring the Railway services to deploy from the GHCR image instead of building from source — a live production reconfiguration that needs to happen deliberately with someone watching, not as an unattended pipeline change. Tracked as planned future work below.
 
 ---
 
@@ -65,16 +71,53 @@ BrainBytes deploys to Railway with two environments:
 
 The MongoDB service runs inside Railway's internal network and is not exposed publicly. It is reachable from the backend via the `MONGODB_URL` variable automatically set by Railway.
 
-### Required GitHub Environment variable: `BACKEND_HEALTH_URL`
+### Required GitHub Environment variables: `BACKEND_HEALTH_URL` and `FRONTEND_URL`
 
-The post-deploy health check needs to know the public backend URL for each environment. Set this once per GitHub Environment (**Settings → Environments → staging / production → Variables**):
+The post-deploy health check and smoke tests need to know the public URLs for each environment. Set these once per GitHub Environment (**Settings → Environments → staging / production → Variables**):
 
 | Environment | Variable | Value |
 |---|---|---|
 | `production` | `BACKEND_HEALTH_URL` | `https://brainbytes-ai-production.up.railway.app` |
+| `production` | `FRONTEND_URL` | `https://glistening-endurance-production-6f40.up.railway.app` |
 | `staging` | `BACKEND_HEALTH_URL` | the staging backend's Railway public URL (grab it from the Railway dashboard after the first staging deploy) |
+| `staging` | `FRONTEND_URL` | the staging frontend's Railway public URL |
 
-Without this variable set, the health-check step has nothing to curl and the deploy job will fail on that step — that's intentional, so a missing health URL is visible instead of silently skipped.
+Without `BACKEND_HEALTH_URL` set, the health-check step has nothing to curl and the deploy job will fail on that step — that's intentional, so a missing health URL is visible instead of silently skipped. Same reasoning applies to `FRONTEND_URL` and the post-deploy UI test.
+
+The `monitor.yml` scheduled workflow (see below) also reads `BACKEND_HEALTH_URL` from the `production` environment.
+
+---
+
+## Post-Deploy Verification
+
+Both `deploy-staging` and `deploy-production` run three checks after `railway up`, in order — each one gates the next:
+
+1. **Backend health check** — polls `/api/health` every 15s for up to 150s, failing the job if the backend never reports `"status":"ok"`.
+2. **Post-deploy API smoke test** — `curl`s `/api/profiles` and confirms the response is a JSON array, catching cases where the backend is "healthy" but a specific route is broken.
+3. **Post-deploy UI smoke test** — a Playwright test (`frontend/e2e/homepage.spec.js`) that loads the live frontend URL in a real headless browser and checks the homepage heading renders. This is deliberately one test, not a full suite — it exists to catch "the frontend deployed but shows a blank page or a build error," not to replace proper end-to-end coverage.
+
+## Scheduled Uptime Monitoring
+
+`.github/workflows/monitor.yml` runs independently of deploys, on a cron schedule (every 30 minutes), and polls production's `/api/health`. It fails loudly (a red run in the Actions tab) if the backend doesn't respond or reports itself unhealthy between deployments — this is what actually detects an outage that isn't caused by a deploy, e.g. a Railway restart, a MongoDB Atlas connectivity issue, or the Hugging Face API going down.
+
+**Cost tradeoff, stated explicitly:** 30 minutes was chosen deliberately conservative. The Railway free tier relies on services sleeping after ~10 minutes of no traffic to stay inside the $5/month credit; polling more frequently would keep the backend awake continuously and burn through that budget faster. If cost isn't a concern, tighten the cron schedule in `monitor.yml`.
+
+## Infrastructure as Code: `railway.json`
+
+`backend/railway.json` and `frontend/railway.json` declare each service's build method, healthcheck path, and restart policy as a committed file instead of purely dashboard clicks. Railway auto-detects and applies these on deploy. This doesn't cover everything (resource limits, environment variables, and initial service creation are still dashboard-only), but the build/deploy behavior itself is now version-controlled.
+
+---
+
+## Dependency Security Fixes (post-MS2-review)
+
+Removing the `\|\| true` override didn't just change the pipeline's behavior — it immediately surfaced real, previously-silent vulnerabilities:
+
+- **Backend: `mongoose` had a CRITICAL NoSQL injection vulnerability** (improper `$nor` sanitization in `sanitizeFilter`). Upgraded to `9.7.4`.
+- **Backend and frontend: `axios` was pinned at `0.24.0`** (2021), vulnerable to roughly twenty CVEs including SSRF and credential leakage. Upgraded to `1.18.1` on both.
+- **Frontend: `next` was on `12.0.0`.** No security patches exist for the 12.x/13.x/14.x lines — only `15.5.18+`/`16.2.6+` close the disclosed authorization-bypass, SSRF, and cache-poisoning CVEs from Next.js's May 2026 security release. Upgraded to `16.2.10`, which required upgrading `react`/`react-dom` `17 → 18.2.0` alongside it (Next 16 will not build on React 17 — confirmed by testing, not assumed).
+- The mongoose upgrade initially broke 24 of 37 backend tests. Root cause: `server.js` was passing `useNewUrlParser`/`useUnifiedTopology` to `mongoose.connect()` — options that used to be silently ignored but are now hard-rejected (`MongoParseError`) by the modern MongoDB driver. Removed both. `__tests__/api.test.js` was also hardened to wait for the mongoose connection to actually be ready before running tests, instead of relying on command-buffering timing.
+
+Both `backend` and `frontend` now pass `npm audit --audit-level=high` cleanly (backend: 0 vulnerabilities at any severity; frontend: 0 HIGH/CRITICAL, 11 low/moderate remaining in Jest 27's dependency chain — devDependency-only, not shipped to users).
 
 ---
 
@@ -107,7 +150,7 @@ Without this variable set, the health-check step has nothing to curl and the dep
 **How to add Railway environments in GitHub:**
 1. Go to your repository **Settings** → **Environments**
 2. Create environments named `staging` and `production`
-3. Add the `BACKEND_HEALTH_URL` variable to each (see table above)
+3. Add the `BACKEND_HEALTH_URL` and `FRONTEND_URL` variables to each (see table above)
 4. Optionally add required reviewers for production
 
 ---
@@ -162,6 +205,10 @@ Railway will immediately re-deploy the previous image without a code change. Thi
 | Build job fails on Docker build | Run `docker-compose build` locally to reproduce |
 | Deploy job fails — token error | Confirm `RAILWAY_TOKEN_STAGING` / `RAILWAY_TOKEN_PRODUCTION` secrets are set correctly |
 | Deploy job fails on health check | Confirm `BACKEND_HEALTH_URL` is set for that GitHub Environment; check Railway **Logs** tab for startup errors |
+| Deploy job fails on API smoke test | `/api/profiles` isn't returning a JSON array — check Railway logs, likely a MongoDB connection issue post-deploy |
+| Deploy job fails on UI smoke test | Confirm `FRONTEND_URL` is set for that GitHub Environment; the frontend may have deployed but failed to build/render — check Railway logs for the frontend service |
+| Build job fails on GHCR push | Confirm the `build` job still has `permissions: packages: write` — GHCR pushes need that scope on `GITHUB_TOKEN` |
+| `monitor.yml` run fails | Production is actually down, or `BACKEND_HEALTH_URL` isn't set on the `production` GitHub Environment — check both before assuming an outage |
 | MongoDB not connecting | Check `MONGODB_URL` variable on the backend Railway service |
 | AI responses failing | Check `HUGGINGFACE_TOKEN` is valid and not expired |
 
@@ -171,8 +218,8 @@ Railway will immediately re-deploy the previous image without a code change. Thi
 
 These are gaps identified during the Milestone 2 review that are tracked but not yet implemented:
 
-- **Registry-based deployment:** push the `build` job's images to GHCR and reconfigure Railway to deploy from the registry image instead of triggering its own build from source. This would make the Trivy-scanned image the exact thing that ships, and remove Railway's redundant second build.
+- **Railway still doesn't deploy from the GHCR image.** Images are built, scanned, and pushed to GHCR now, but `railway up` still triggers Railway's own build from source in the same run. Closing this needs a live reconfiguration of the Railway services (switch from "build from repo" to "deploy from registry image"), done deliberately with someone watching, not blind from a pipeline change.
 - **Pipeline-triggered rollback:** add a `workflow_dispatch` option that runs `railway rollback` via the CLI, so rollback doesn't require going into the Railway dashboard.
-- **Auto-scaling:** Railway free tier does not currently have scaling rules configured; a traffic spike could exceed the container's memory limit.
+- **Auto-scaling is not available on the current plan.** Railway's autoscaler (CPU-based instance scaling) is a Pro-tier feature ($20/month); this project is on the free/Hobby tier. Manually setting a fixed replica count is possible even on Hobby, but that's redundancy, not elasticity. Upgrading plans is a cost decision, not a pipeline change.
 - **Web application firewall in front of the backend.**
-- **Automated post-deployment integration/monitoring tools** beyond the health-check curl (e.g. uptime monitoring, error tracking).
+- **Full E2E test coverage.** The Playwright test added post-MS2-review covers one smoke-level check (homepage renders); it is not a substitute for a real end-to-end suite covering chat, profiles, flashcards, and notes.

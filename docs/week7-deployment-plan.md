@@ -104,6 +104,8 @@ Not exposed publicly
 |---|---|---|
 | BACKEND_HEALTH_URL | staging | Public backend URL polled by the post-deploy health check |
 | BACKEND_HEALTH_URL | production | `https://brainbytes-ai-production.up.railway.app` |
+| FRONTEND_URL | staging | Public frontend URL used by the post-deploy Playwright smoke test |
+| FRONTEND_URL | production | `https://glistening-endurance-production-6f40.up.railway.app` |
 
 ### Container Security
 
@@ -112,6 +114,9 @@ Not exposed publicly
 - Base image upgraded from node:14-alpine to node:20-alpine to close the 68 vulnerabilities (alpine 3.17.3 base) found by the Week 4 Trivy scan and to match the Node version already validated by the CI test matrix.
 - Trivy now runs automatically in the CI `build` job against both service images on every push — CRITICAL findings fail the build, HIGH findings are written to an artifact report. This replaces the earlier one-off manual scan (`trivy-backend-result.txt` / `trivy-frontend-result.txt`), which is no longer committed to the repo since it goes stale immediately after the base image changes.
 - Gitleaks secret scanning runs in the CI `security` job against the full commit history on every push.
+- Both service images are now pushed to GHCR after passing the Trivy scan (`ghcr.io/<owner>/brainbytes-ai-backend`, `ghcr.io/<owner>/brainbytes-ai-frontend`). Railway does not yet deploy from these images — it still builds from source — so this closes half of the registry-based deployment gap, not all of it. See [cicd-documentation.md](../cicd-documentation.md) for the full explanation.
+- `backend/railway.json` and `frontend/railway.json` declare build/healthcheck/restart config as committed files rather than dashboard-only settings.
+- **Dependency vulnerabilities found once `npm audit` actually started blocking:** `mongoose` had a CRITICAL NoSQL injection vulnerability (upgraded 6.x → 9.7.4), and `axios` was pinned at a 2021 version with ~20 CVEs (upgraded → 1.18.1) on both services. Frontend's `next` (12 → 16.2.10) and `react`/`react-dom` (17 → 18.2.0) also required upgrading — no security patches exist below Next 15.5.18/16.2.6. All verified with the full test suites before committing; see [cicd-documentation.md](../cicd-documentation.md) for the full story including the root-cause bug the mongoose upgrade surfaced.
 
 ---
 
@@ -127,25 +132,33 @@ Not exposed publicly
 - [x] All environment variables set
 - [x] RAILWAY_TOKEN_STAGING and RAILWAY_TOKEN_PRODUCTION secrets added to GitHub
 - [x] staging and production environments created in GitHub
-- [ ] BACKEND_HEALTH_URL variable set on both the staging and production GitHub Environments
+- [x] BACKEND_HEALTH_URL variable set on the production GitHub Environment
+- [ ] BACKEND_HEALTH_URL and FRONTEND_URL variables set on the staging GitHub Environment (staging is not currently provisioned on Railway — see note in Section 4)
+- [ ] FRONTEND_URL variable set on the production GitHub Environment
 
 ### Deployment Flow
 
 push to development branch
 └── Lint + Backend Tests + Frontend Tests + Security scan (parallel)
-└── Build images + Trivy scan (must pass, CRITICAL-blocking)
+└── Build images + Trivy scan + push to GHCR (must pass, CRITICAL-blocking)
 └── Deploy to Staging (Railway)
 ├── railway up --service brainbytes-ai
 ├── railway up --service glistening-endurance
-└── poll /api/health until "ok" (fails deploy after 150s if unhealthy)
+├── poll /api/health until "ok" (fails deploy after 150s if unhealthy)
+├── post-deploy API smoke test (/api/profiles returns a JSON array)
+└── post-deploy UI smoke test (Playwright loads the homepage)
 
 push to main branch
 └── Lint + Backend Tests + Frontend Tests + Security scan (parallel)
-└── Build images + Trivy scan (must pass, CRITICAL-blocking)
+└── Build images + Trivy scan + push to GHCR (must pass, CRITICAL-blocking)
 └── Deploy to Production (Railway)
 ├── railway up --service brainbytes-ai
 ├── railway up --service glistening-endurance
-└── poll /api/health until "ok" (fails deploy after 150s if unhealthy)
+├── poll /api/health until "ok" (fails deploy after 150s if unhealthy)
+├── post-deploy API smoke test (/api/profiles returns a JSON array)
+└── post-deploy UI smoke test (Playwright loads the homepage)
+
+Independent of deploys: monitor.yml polls production's /api/health every 30 minutes to catch outages between deployments.
 
 This is a change from the earlier two-workflow setup, where `deploy.yml` ran independently of `main.yml` and could deploy even if lint/security failed. The pipeline is now a single workflow (`main.yml`) where deployment is a hard dependency of every check above passing. See [cicd-documentation.md](../cicd-documentation.md) for the full job graph.
 
@@ -173,11 +186,13 @@ This is a change from the earlier two-workflow setup, where `deploy.yml` ran ind
 | Check | URL | Expected | Automated? |
 |---|---|---|---|
 | Backend health | /api/health | {"status":"ok","database":"connected"} | Yes — polled by the `deploy-*` job; deployment fails if unhealthy after 150s |
-| Frontend loads | Frontend URL | BrainBytes UI visible | No — manual smoke test |
+| Backend API smoke test | GET /api/profiles | Returns a JSON array | Yes — runs right after the health check in the same deploy job |
+| Frontend loads | Frontend URL | BrainBytes UI visible, homepage heading renders | Yes — Playwright smoke test (`frontend/e2e/homepage.spec.js`) run against the live URL |
+| Production uptime | /api/health | Stays healthy between deploys | Yes — `monitor.yml`, polled every 30 minutes |
 | Profile creation | POST /api/profiles | Profile returned | No — manual smoke test |
 | Chat response | POST /api/messages | AI response returned | No — manual smoke test |
 
-Automating the remaining three checks (e.g. a lightweight post-deploy smoke-test script hitting the live URL) is listed as future work in [cicd-documentation.md](../cicd-documentation.md).
+The remaining two manual checks (profile creation, chat response) are mutating operations against production data, so they were deliberately left out of the automated smoke test rather than having CI create and clean up real student profiles on every deploy. Full end-to-end coverage of those flows is listed as future work in [cicd-documentation.md](../cicd-documentation.md).
 
 ---
 
@@ -223,6 +238,7 @@ Railway dashboard → project → service → Metrics tab (CPU, memory, network)
 - Services sleep after inactivity — idle time costs nothing
 - Keep only production active if credit runs low
 - Avoid background jobs that keep services awake unnecessarily
+- `monitor.yml`'s uptime check runs every 30 minutes rather than more frequently, specifically so it doesn't keep the backend permanently awake and erase the savings from sleep-when-idle
 
 ---
 

@@ -1,0 +1,26 @@
+name: BrainBytes Uptime Monitor
+
+on:
+  schedule:
+    # Every 30 minutes. Kept deliberately infrequent -- the Railway free
+    # tier relies on services sleeping after ~10 min of no traffic to stay
+    # inside the $5/month credit, and a tighter schedule would keep the
+    # backend awake around the clock and burn through that budget faster.
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  check-health:
+    name: Check Production Health
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Poll /api/health
+        run: |
+          response=$(curl -fsS --max-time 15 "${{ vars.BACKEND_HEALTH_URL }}/api/health") || {
+            echo "Backend did not respond at all"
+            exit 1
+          }
+          echo "$response"
+          echo "$response" | grep -q '"status":"ok"' || (echo "Backend responded but is not healthy" && exit 1)
+          echo "$response" | grep -q '"database":"connected"' || (echo "Backend is up but database is not connected" && exit 1)
