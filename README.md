@@ -580,8 +580,10 @@ gate. See [cicd-documentation.md](./cicd-documentation.md) for the full breakdow
 1. **Lint** — ESLint on backend and frontend (blocking)
 2. **Test** — Jest backend tests (Node 18 & 20 matrix) and Jest + React Testing Library frontend tests (blocking)
 3. **Security** — `npm audit` (HIGH/CRITICAL blocking) + gitleaks secret scanning (blocking)
-4. **Build** — Docker image builds for both services + Trivy image scan (CRITICAL blocking)
+4. **Build** — Docker image builds for both services + Trivy image scan (CRITICAL blocking), then pushed to GHCR
 5. **Deploy** — Railway deploy to staging (`development` branch) or production (`main` branch), gated behind an automated `/api/health` check
+6. **Post-deploy verification** — API smoke test (`/api/profiles`) and a Playwright UI smoke test against the live URL, plus the last 20 lines of Railway logs pulled into the job summary
+7. **Uptime monitoring** — separate `monitor.yml` workflow polls production `/api/health` every 30 minutes, independent of deploys
 
 ### Running a Workflow Manually
 1. Go to the **Actions** tab on GitHub
@@ -596,6 +598,14 @@ gate. See [cicd-documentation.md](./cicd-documentation.md) for the full breakdow
 - Upgraded both Dockerfiles from `node:14-alpine` to `node:20-alpine`, closing 68 known base-image CVEs and matching the Node version already used in CI
 - Added an automated post-deploy health check (`/api/health` polling) that fails the deployment if the service doesn't come up healthy within 150s
 - Documented, rather than silently left inaccurate, that Railway rebuilds from source and does not consume the CI `build` job's Docker image — see the "known limitations" section in [cicd-documentation.md](./cicd-documentation.md)
+- Fixed a CRITICAL NoSQL injection vulnerability in `mongoose` (upgraded 6.x → 9.7.4) and ~20 CVEs in `axios` (upgraded → 1.18.1) on both services, surfaced once `npm audit` started actually blocking instead of being silenced
+- Upgraded frontend `next` (12 → 16.2.10) and `react`/`react-dom` (17 → 18.2.0) — no security patches exist below Next 15.5.18/16.2.6
+- Added `backend/railway.json` and `frontend/railway.json` to declare build/healthcheck/restart config as code instead of dashboard-only settings
+- Added a post-deploy API smoke test and an automated Playwright UI smoke test, run against the live URL immediately after every deploy
+- Added `.github/workflows/monitor.yml` — scheduled `/api/health` check every 30 minutes, independent of deploys, to catch outages between pushes
+- Both service images are now pushed to GHCR after passing the Trivy scan (Railway still builds from source and does not yet consume these images — documented as a known gap, not silently left inconsistent)
+- Deploy jobs now pull the last 20 lines of Railway logs into the GitHub Actions step summary for quick visibility without leaving the Actions tab
+- Investigated pipeline-triggered rollback rather than assuming it was buildable: the Railway CLI has no command to redeploy an arbitrary older deployment, so rollback stays a manual, documented, dashboard-only step
 
 ## Week 5 Changes
 
