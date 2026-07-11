@@ -64,13 +64,13 @@ jobs:
             frontend/eslint-frontend-report.json
           if-no-files-found: warn
 
-  # ── Backend Tests (Node 18 and 20 in parallel) ───────────────────────────────
+  # ── Backend Tests (Node 20 and 22 in parallel) ────────────────────────────────
   test-backend:
     name: Backend Tests (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: ['18.x', '20.x']
+        node-version: ['20.x', '22.x']
     steps:
       - uses: actions/checkout@v4
 

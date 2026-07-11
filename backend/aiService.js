@@ -135,7 +135,7 @@ const ENGLISH_KB = {
 
 // ── Pattern matching helper ───────────────────────────────────────────────────
 function findInKB(lowerQ) {
-  const simpleMath = lowerQ.match(/(?:what is|calculate|solve)?\s*(-?\d+(?:\.\d+)?)\s*([+\-*x×\/])\s*(-?\d+(?:\.\d+)?)\??$/i);
+  const simpleMath = lowerQ.match(/(?:what is|calculate|solve)?\s*(-?\d+(?:\.\d+)?)\s*([+\-*x×/])\s*(-?\d+(?:\.\d+)?)\??$/i);
   if (simpleMath) {
     const left = Number(simpleMath[1]);
     const op = simpleMath[2];
@@ -410,7 +410,7 @@ function detectSubject(question, selectedSubject) {
 
   if (subjects.includes(normalized) && normalized !== 'general') return normalized;
 
-  if (/[+\-*\/=]/.test(lowerQuestion) || /\b\d+\b/.test(lowerQuestion) ||
+  if (/[+\-*/=]/.test(lowerQuestion) || /\b\d+\b/.test(lowerQuestion) ||
       lowerQuestion.includes('math') || lowerQuestion.includes('algebra') ||
       lowerQuestion.includes('fraction') || lowerQuestion.includes('percent') ||
       lowerQuestion.includes('equation') || lowerQuestion.includes('calculate') ||
