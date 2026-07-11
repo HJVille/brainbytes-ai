@@ -1,13 +1,12 @@
 # BrainBytes AI Tutoring Platform
 
-[![BrainBytes CI](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml)
+[![BrainBytes CI/CD](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml)
 
 ## CI/CD Status
 
 | Workflow | Status |
 |---|---|
-| Main CI/CD | [![BrainBytes CI/CD](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml) |
-| Deploy | [![BrainBytes Deploy](https://github.com/HJVille/brainbytes-ai/actions/workflows/deploy.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/deploy.yml) |
+| CI/CD (lint, test, security, build, deploy) | [![BrainBytes CI/CD](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml) |
 
 An AI-powered tutoring platform for Filipino students (ages 12–22), built with a multi-container Docker setup using Next.js, Node.js, and MongoDB.
 
@@ -572,23 +571,34 @@ Expected result:
 - Backend test confirms chat messages are saved and retrieved from MongoDB Atlas
 ## CI/CD Pipeline
 
-This project uses GitHub Actions for automated code quality checks and deployment.
-See [cicd-documentation.md](./cicd-documentation.md) for the full breakdown.
+This project uses a single GitHub Actions workflow (`main.yml`) for automated code
+quality checks, security scanning, image builds, and deployment. Deployment only
+runs after every check ahead of it passes — there is no path that skips a failing
+gate. See [cicd-documentation.md](./cicd-documentation.md) for the full breakdown.
 
 ### Pipeline Stages
-1. **Lint** — ESLint + Prettier formatting check
-2. **Security** — npm audit + secret/large file scanning
-3. **Test** — Syntax validation on Node 18 and Node 20
-4. **Build** — Docker image builds with layer caching
+1. **Lint** — ESLint on backend and frontend (blocking)
+2. **Test** — Jest backend tests (Node 18 & 20 matrix) and Jest + React Testing Library frontend tests (blocking)
+3. **Security** — `npm audit` (HIGH/CRITICAL blocking) + gitleaks secret scanning (blocking)
+4. **Build** — Docker image builds for both services + Trivy image scan (CRITICAL blocking)
+5. **Deploy** — Railway deploy to staging (`development` branch) or production (`main` branch), gated behind an automated `/api/health` check
 
 ### Running a Workflow Manually
 1. Go to the **Actions** tab on GitHub
-2. Select a workflow from the left sidebar
-3. Click **Run workflow**
+2. Select **BrainBytes CI/CD**
+3. Click **Run workflow**, optionally choosing `staging` or `production` to force a deploy after CI passes
+
+## Week 7 Changes (post Milestone 2 teacher review)
+
+- Merged `main.yml` and `deploy.yml` into a single pipeline so deployment is a hard dependency of lint/test/security passing, not a parallel, disconnected workflow
+- Removed the `\|\| true` overrides on ESLint and `npm audit` — both now fail the pipeline instead of only reporting
+- Added gitleaks secret scanning and Trivy container image scanning to the pipeline (previously missing entirely)
+- Upgraded both Dockerfiles from `node:14-alpine` to `node:20-alpine`, closing 68 known base-image CVEs and matching the Node version already used in CI
+- Added an automated post-deploy health check (`/api/health` polling) that fails the deployment if the service doesn't come up healthy within 150s
+- Documented, rather than silently left inaccurate, that Railway rebuilds from source and does not consume the CI `build` job's Docker image — see the "known limitations" section in [cicd-documentation.md](./cicd-documentation.md)
 
 ## Week 5 Changes
 
 - Added `.github/workflows/main.yml` — CI pipeline with lint, security, test, and build jobs
-- Added `.github/workflows/deploy.yml` — Deployment pipeline for test environment
 - Added ESLint configuration for backend and frontend
-- Added Prettier forma# week7 pipeline test
+- Added Prettier formatting configuration for backend and frontend

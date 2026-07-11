@@ -2,13 +2,24 @@ name: BrainBytes CI/CD
 
 on:
   push:
-    branches: [main, week-5, week-6, week-7]
+    branches: [main, development, week-5, week-6, week-7]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Force a deploy to this environment after CI passes (leave default to skip)'
+        required: true
+        default: 'none'
+        type: choice
+        options:
+          - none
+          - staging
+          - production
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RAILWAY_PROJECT_ID: 18b87060-1328-4b72-8ab5-ab7f802bf1f2
 
 jobs:
   # ── Lint (runs in parallel with test jobs) ───────────────────────────────────
@@ -37,11 +48,11 @@ jobs:
 
       - name: Run ESLint on backend
         working-directory: ./backend
-        run: npx eslint . --ext .js --format json --output-file eslint-backend-report.json || true
+        run: npx eslint . --ext .js --format json --output-file eslint-backend-report.json
 
       - name: Run ESLint on frontend
         working-directory: ./frontend
-        run: npx eslint . --ext .js,.jsx --format json --output-file eslint-frontend-report.json || true
+        run: npx eslint . --ext .js,.jsx --format json --output-file eslint-frontend-report.json
 
       - name: Upload ESLint reports
         uses: actions/upload-artifact@v4
@@ -122,6 +133,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -130,11 +143,11 @@ jobs:
 
       - name: Audit backend dependencies
         working-directory: ./backend
-        run: npm audit --json > npm-audit-backend.json || true
+        run: npm audit --audit-level=high --json > npm-audit-backend.json
 
       - name: Audit frontend dependencies
         working-directory: ./frontend
-        run: npm audit --json > npm-audit-frontend.json || true
+        run: npm audit --audit-level=high --json > npm-audit-frontend.json
 
       - name: Upload security reports
         uses: actions/upload-artifact@v4
@@ -146,7 +159,12 @@ jobs:
             frontend/npm-audit-frontend.json
           if-no-files-found: warn
 
-  # ── Build Docker Images (only after all tests pass) ───────────────────────────
+      - name: Scan for leaked secrets (gitleaks)
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ── Build Docker Images (only after all checks above pass) ───────────────────
   build:
     name: Build Docker Images
     runs-on: ubuntu-latest
@@ -171,10 +189,156 @@ jobs:
       - name: Verify Docker Compose configuration
         run: docker compose config
 
+      - name: Scan backend image for CRITICAL vulnerabilities (blocking)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: brainbytes-backend:ci
+          format: table
+          exit-code: '1'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+
+      - name: Scan frontend image for CRITICAL vulnerabilities (blocking)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: brainbytes-frontend:ci
+          format: table
+          exit-code: '1'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+
+      - name: Full vulnerability report - backend (non-blocking)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: brainbytes-backend:ci
+          format: table
+          exit-code: '0'
+          severity: 'CRITICAL,HIGH'
+          output: trivy-backend-report.txt
+
+      - name: Full vulnerability report - frontend (non-blocking)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: brainbytes-frontend:ci
+          format: table
+          exit-code: '0'
+          severity: 'CRITICAL,HIGH'
+          output: trivy-frontend-report.txt
+
+      - name: Upload Trivy reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-reports
+          path: |
+            trivy-backend-report.txt
+            trivy-frontend-report.txt
+          if-no-files-found: warn
+
       - name: Save build summary
         run: |
           echo "## Build Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Image | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| brainbytes-backend:ci | Built |" >> $GITHUB_STEP_SUMMARY
-          echo "| brainbytes-frontend:ci | Built |" >> $GITHUB_STEP_SUMMARY
+          echo "| brainbytes-backend:ci | Built + scanned |" >> $GITHUB_STEP_SUMMARY
+          echo "| brainbytes-frontend:ci | Built + scanned |" >> $GITHUB_STEP_SUMMARY
+
+  # ── Deploy to Staging (only after build passes) ───────────────────────────────
+  deploy-staging:
+    name: Deploy to Staging (Railway)
+    needs: [build]
+    runs-on: ubuntu-latest
+    if: |
+      github.ref == 'refs/heads/development' ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging')
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      - name: Deploy backend to staging
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
+        run: railway up --service brainbytes-ai --detach
+
+      - name: Deploy frontend to staging
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
+        run: railway up --service glistening-endurance --detach
+
+      - name: Wait for backend health check
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "${{ vars.BACKEND_HEALTH_URL }}/api/health" | grep -q '"status":"ok"'; then
+              echo "Backend healthy after attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i: backend not ready yet, waiting 15s..."
+            sleep 15
+          done
+          echo "Backend did not report healthy within 150s — failing deployment"
+          exit 1
+
+      - name: Write deployment summary
+        if: always()
+        run: |
+          echo "## Staging Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "| Field | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| Environment | staging |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Time | $(date -u '+%Y-%m-%dT%H:%M:%SZ') |" >> $GITHUB_STEP_SUMMARY
+
+  # ── Deploy to Production (only after build passes) ────────────────────────────
+  deploy-production:
+    name: Deploy to Production (Railway)
+    needs: [build]
+    runs-on: ubuntu-latest
+    if: |
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      - name: Deploy backend to production
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
+        run: railway up --service brainbytes-ai --detach
+
+      - name: Deploy frontend to production
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
+        run: railway up --service glistening-endurance --detach
+
+      - name: Wait for backend health check
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "${{ vars.BACKEND_HEALTH_URL }}/api/health" | grep -q '"status":"ok"'; then
+              echo "Backend healthy after attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i: backend not ready yet, waiting 15s..."
+            sleep 15
+          done
+          echo "Backend did not report healthy within 150s — failing deployment"
+          exit 1
+
+      - name: Write deployment summary
+        if: always()
+        run: |
+          echo "## Production Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "| Field | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| Environment | production |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Time | $(date -u '+%Y-%m-%dT%H:%M:%SZ') |" >> $GITHUB_STEP_SUMMARY

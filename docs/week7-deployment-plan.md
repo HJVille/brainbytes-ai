@@ -98,11 +98,20 @@ Not exposed publicly
 | RAILWAY_TOKEN_STAGING | Railway project token for staging deploys |
 | RAILWAY_TOKEN_PRODUCTION | Railway project token for production deploys |
 
+### GitHub Environment Variables
+
+| Variable | Environment | Purpose |
+|---|---|---|
+| BACKEND_HEALTH_URL | staging | Public backend URL polled by the post-deploy health check |
+| BACKEND_HEALTH_URL | production | `https://brainbytes-ai-production.up.railway.app` |
+
 ### Container Security
 
 - Both containers run as non-root appuser.
 - No secrets baked into Docker images.
-- Planned upgrade: node:14-alpine → node:20-alpine to fix Trivy CVEs.
+- Base image upgraded from node:14-alpine to node:20-alpine to close the 68 vulnerabilities (alpine 3.17.3 base) found by the Week 4 Trivy scan and to match the Node version already validated by the CI test matrix.
+- Trivy now runs automatically in the CI `build` job against both service images on every push — CRITICAL findings fail the build, HIGH findings are written to an artifact report. This replaces the earlier one-off manual scan (`trivy-backend-result.txt` / `trivy-frontend-result.txt`), which is no longer committed to the repo since it goes stale immediately after the base image changes.
+- Gitleaks secret scanning runs in the CI `security` job against the full commit history on every push.
 
 ---
 
@@ -118,19 +127,27 @@ Not exposed publicly
 - [x] All environment variables set
 - [x] RAILWAY_TOKEN_STAGING and RAILWAY_TOKEN_PRODUCTION secrets added to GitHub
 - [x] staging and production environments created in GitHub
+- [ ] BACKEND_HEALTH_URL variable set on both the staging and production GitHub Environments
 
 ### Deployment Flow
 
 push to development branch
-└── Backend Tests + Frontend Tests (parallel)
+└── Lint + Backend Tests + Frontend Tests + Security scan (parallel)
+└── Build images + Trivy scan (must pass, CRITICAL-blocking)
 └── Deploy to Staging (Railway)
 ├── railway up --service brainbytes-ai
-└── railway up --service glistening-endurance
+├── railway up --service glistening-endurance
+└── poll /api/health until "ok" (fails deploy after 150s if unhealthy)
+
 push to main branch
-└── Backend Tests + Frontend Tests (parallel)
+└── Lint + Backend Tests + Frontend Tests + Security scan (parallel)
+└── Build images + Trivy scan (must pass, CRITICAL-blocking)
 └── Deploy to Production (Railway)
 ├── railway up --service brainbytes-ai
-└── railway up --service glistening-endurance
+├── railway up --service glistening-endurance
+└── poll /api/health until "ok" (fails deploy after 150s if unhealthy)
+
+This is a change from the earlier two-workflow setup, where `deploy.yml` ran independently of `main.yml` and could deploy even if lint/security failed. The pipeline is now a single workflow (`main.yml`) where deployment is a hard dependency of every check above passing. See [cicd-documentation.md](../cicd-documentation.md) for the full job graph.
 
 ### Rollback Procedure
 
@@ -153,12 +170,14 @@ push to main branch
 
 ### Post-Deployment Validation
 
-| Check | URL | Expected |
-|---|---|---|
-| Backend health | /api/health | {"status":"ok","database":"connected"} |
-| Frontend loads | Frontend URL | BrainBytes UI visible |
-| Profile creation | POST /api/profiles | Profile returned |
-| Chat response | POST /api/messages | AI response returned |
+| Check | URL | Expected | Automated? |
+|---|---|---|---|
+| Backend health | /api/health | {"status":"ok","database":"connected"} | Yes — polled by the `deploy-*` job; deployment fails if unhealthy after 150s |
+| Frontend loads | Frontend URL | BrainBytes UI visible | No — manual smoke test |
+| Profile creation | POST /api/profiles | Profile returned | No — manual smoke test |
+| Chat response | POST /api/messages | AI response returned | No — manual smoke test |
+
+Automating the remaining three checks (e.g. a lightweight post-deploy smoke-test script hitting the live URL) is listed as future work in [cicd-documentation.md](../cicd-documentation.md).
 
 ---
 
