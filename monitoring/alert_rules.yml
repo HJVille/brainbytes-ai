@@ -1,0 +1,96 @@
+groups:
+  - name: brainbytes_availability
+    rules:
+      - alert: BackendDown
+        expr: up{job="brainbytes-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "BrainBytes backend is unreachable"
+          description: >-
+            Prometheus has failed to scrape {{ $labels.instance }} for over 1 minute.
+            Students cannot reach the tutoring platform at all.
+
+      - alert: HostUnreachable
+        expr: up{job="node-exporter"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host metrics exporter is unreachable"
+          description: >-
+            node-exporter on {{ $labels.instance }} has not been scraped for 2 minutes.
+            This usually means the host is down or the container crashed.
+
+  - name: brainbytes_performance
+    rules:
+      - alert: HighErrorRate
+        expr: brainbytes:http_error_rate:ratio5m > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated HTTP error rate"
+          description: >-
+            More than 5% of HTTP requests have returned a 5xx status over the last
+            5 minutes (current: {{ $value | humanizePercentage }}).
+
+      - alert: HighClientErrorRate
+        expr: brainbytes:http_client_error_rate:ratio5m > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated 4xx (bad request) rate"
+          description: >-
+            More than 20% of requests have returned a 4xx status over the last
+            5 minutes (current: {{ $value | humanizePercentage }}). This is
+            about bad requests, not server errors -- check what's being sent
+            before assuming the backend itself is broken.
+
+      - alert: SlowAIResponses
+        expr: brainbytes:ai_response_time:avg5m > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI tutoring responses are slow"
+          description: >-
+            Average AI response time has exceeded 5s over the last 5 minutes
+            (current: {{ $value | printf "%.2f" }}s).
+
+      - alert: NoTrafficReceived
+        expr: sum(rate(brainbytes_http_requests_total[15m])) == 0
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: "No HTTP traffic in the last 15 minutes"
+          description: >-
+            Could mean the app is idle (expected without real users), or that the
+            frontend has lost the ability to reach the backend. Cross-check with
+            BackendDown before treating this as informational only.
+
+  - name: brainbytes_resources
+    rules:
+      - alert: HighMemoryUsage
+        expr: instance:node_memory_utilization:ratio * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host memory usage is high"
+          description: >-
+            Memory usage on {{ $labels.instance }} has been above 85% for
+            10 minutes, which risks an out-of-memory crash on a free-tier VM.
+
+      - alert: HighCPUUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host CPU usage is high"
+          description: >-
+            CPU usage on {{ $labels.instance }} has exceeded 85% for 10 minutes.

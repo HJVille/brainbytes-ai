@@ -1,0 +1,41 @@
+groups:
+  - name: brainbytes_recording_rules
+    interval: 30s
+    rules:
+      # Fraction of requests in the last 5m that returned a 5xx status.
+      # Reused by the HighErrorRate alert and the error-rate dashboard panel.
+      - record: brainbytes:http_error_rate:ratio5m
+        expr: >-
+          sum(rate(brainbytes_http_requests_total{status=~"5.."}[5m]))
+          /
+          sum(rate(brainbytes_http_requests_total[5m]))
+
+      # Fraction of requests in the last 5m rejected as bad input (400/404/etc).
+      # BrainBytes validates before touching Mongo/the AI service, so nearly
+      # all exercisable failures surface as 4xx rather than 5xx -- this rule
+      # exists so that class of failure is still visible. See
+      # monitoring-docs/query-reference.md.
+      - record: brainbytes:http_client_error_rate:ratio5m
+        expr: >-
+          sum(rate(brainbytes_http_requests_total{status=~"4.."}[5m]))
+          /
+          sum(rate(brainbytes_http_requests_total[5m]))
+
+      # Average HTTP request duration over the last 5m, across all routes.
+      - record: brainbytes:http_request_duration:avg5m
+        expr: >-
+          sum(rate(brainbytes_http_request_duration_seconds_sum[5m]))
+          /
+          sum(rate(brainbytes_http_request_duration_seconds_count[5m]))
+
+      # Average AI response time over the last 5m. Reused by the
+      # SlowAIResponses alert so the threshold and the dashboard agree.
+      - record: brainbytes:ai_response_time:avg5m
+        expr: >-
+          sum(rate(brainbytes_ai_response_time_seconds_sum[5m]))
+          /
+          sum(rate(brainbytes_ai_response_time_seconds_count[5m]))
+
+      # Host memory utilization as a 0-1 ratio.
+      - record: instance:node_memory_utilization:ratio
+        expr: 1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)

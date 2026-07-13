@@ -590,6 +590,38 @@ gate. See [cicd-documentation.md](./cicd-documentation.md) for the full breakdow
 2. Select **BrainBytes CI/CD**
 3. Click **Run workflow**, optionally choosing `staging` or `production` to force a deploy after CI passes
 
+## Monitoring
+
+BrainBytes exposes Prometheus metrics via `prom-client` and ships a full
+local monitoring stack (Prometheus, Node Exporter, cAdvisor) alongside the
+existing `docker-compose.yml`. See [monitoring-docs/](./monitoring-docs/)
+for the full write-up — architecture, a catalog of every custom metric,
+a PromQL query reference, alert rule documentation, and why this runs
+locally/on a VM rather than as extra Railway services.
+
+```bash
+docker compose up -d --build backend prometheus node-exporter cadvisor
+open http://localhost:9090          # Prometheus UI
+curl http://localhost:3000/metrics  # raw backend metrics
+
+cd monitoring && npm install && node simulate-traffic.js normal
+
+# Simple dashboard (static HTML, queries Prometheus's API directly)
+open dashboards/overview.html
+```
+
+## Week 9 Changes (Prometheus Setup and Basic Metrics Documentation)
+
+- Added `backend/metrics.js` — 9 custom Prometheus metrics via `prom-client` (5 Counters, 1 Gauge, 3 Histograms), covering HTTP traffic, AI response times, active sessions, and mobile/data-usage tracking
+- Instrumented `backend/server.js` with a request-timing middleware, a `/metrics` endpoint, and metric calls inside the `POST /api/messages` handler
+- Added `monitoring/prometheus.yml` — scrape configs for the backend, Node Exporter, and cAdvisor, with relabeling, per-job scrape intervals/timeouts, and sample/label limits
+- Added `monitoring/alert_rules.yml` — 8 alert rules (availability, error rates, slow AI responses, resource usage)
+- Added `monitoring/recording_rules.yml` — 5 recording rules for frequently used queries
+- Added `prometheus`, `node-exporter`, and `cadvisor` services to `docker-compose.yml`
+- Added `monitoring/simulate-traffic.js` — a traffic simulator with 4 scenarios (normal, high-load, error-spike, resource-pressure) since the app has no real users yet
+- Added `monitoring/dashboards/overview.html` — a simple static dashboard that queries Prometheus's HTTP API directly, no Grafana needed
+- Added `monitoring-docs/` — architecture diagram, metrics catalog, PromQL query reference, alert documentation, Philippine-context notes, and screenshot evidence
+
 ## Week 7 Changes (post Milestone 2 teacher review)
 
 - Merged `main.yml` and `deploy.yml` into a single pipeline so deployment is a hard dependency of lint/test/security passing, not a parallel, disconnected workflow

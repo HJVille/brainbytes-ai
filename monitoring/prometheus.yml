@@ -1,0 +1,68 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    project: brainbytes-ai
+    environment: development
+
+rule_files:
+  - "alert_rules.yml"
+  - "recording_rules.yml"
+
+# No Alertmanager set up yet -- alerts just show up in the Prometheus UI
+# for now (see monitoring-docs/alerts.md).
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+scrape_configs:
+  # Prometheus scraping itself
+  - job_name: 'prometheus'
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    sample_limit: 2000
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # BrainBytes backend -- our custom brainbytes_* metrics via prom-client
+  - job_name: 'brainbytes-backend'
+    metrics_path: /metrics
+    scrape_interval: 10s
+    scrape_timeout: 5s
+    sample_limit: 500
+    label_limit: 20
+    static_configs:
+      - targets: ['backend:3000']
+        labels:
+          service: 'brainbytes-backend'
+    relabel_configs:
+      # give the target a readable instance name instead of container:port
+      - source_labels: [__address__]
+        target_label: instance
+        replacement: 'brainbytes-backend'
+
+  # Node Exporter: host-level CPU/memory/disk metrics
+  - job_name: 'node-exporter'
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    sample_limit: 5000
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          service: 'host-metrics'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        replacement: 'brainbytes-host'
+
+  # cAdvisor: per-container CPU/memory metrics. sample_limit is higher here
+  # since cAdvisor reports a lot of series per container.
+  - job_name: 'cadvisor'
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    sample_limit: 10000
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          service: 'container-metrics'

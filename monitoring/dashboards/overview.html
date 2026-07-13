@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>BrainBytes Monitoring Overview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f6f8;
+    --card-bg: #ffffff;
+    --text: #1a1d21;
+    --muted: #6b7280;
+    --border: #e2e4e8;
+    --ok: #1a7f4b;
+    --warn: #a8630a;
+    --crit: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --card-bg: #1e2126;
+      --text: #e7e9ec;
+      --muted: #9aa1ac;
+      --border: #2c3036;
+      --ok: #5fd394;
+      --warn: #e0a740;
+      --crit: #f27871;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  h1 { font-size: 1.25rem; margin: 0; }
+  .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+  .controls { display: flex; gap: 8px; align-items: center; }
+  input[type="text"] {
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card-bg);
+    color: var(--text);
+    width: 220px;
+    font-size: 0.85rem;
+  }
+  button {
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card-bg);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  button:hover { border-color: var(--muted); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .card .label {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .card .value {
+    font-size: 1.9rem;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+  .card .query {
+    margin-top: 10px;
+    font-size: 0.7rem;
+    color: var(--muted);
+    word-break: break-word;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .ok { color: var(--ok); }
+  .warn { color: var(--warn); }
+  .crit { color: var(--crit); }
+  .muted { color: var(--muted); }
+  footer {
+    margin-top: 24px;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>BrainBytes Monitoring Overview</h1>
+    <div class="sub">Simple client-side dashboard, queries Prometheus's HTTP API directly &mdash; no Grafana required.</div>
+  </div>
+  <div class="controls">
+    <input id="promUrl" type="text" value="http://localhost:9090" />
+    <button id="refreshBtn">Refresh now</button>
+    <span id="lastUpdated" class="sub"></span>
+  </div>
+</header>
+
+<div class="grid" id="grid"></div>
+
+<footer>
+  Auto-refreshes every 10s. Thresholds mirror <code>monitoring/alert_rules.yml</code>
+  (see <code>monitoring-docs/alerts.md</code>) &mdash; a red tile roughly means the
+  matching alert would be pending or firing. Empty ("&mdash;") usually just means
+  no traffic yet: run <code>node monitoring/simulate-traffic.js normal</code>.
+</footer>
+
+<script>
+const PANELS = [
+  {
+    label: "Request rate (req/s)",
+    query: "sum(rate(brainbytes_http_requests_total[5m]))",
+    format: "number",
+  },
+  {
+    label: "5xx error rate",
+    query: "brainbytes:http_error_rate:ratio5m",
+    format: "percent",
+    warn: 0.02,
+    crit: 0.05,
+  },
+  {
+    label: "4xx client error rate",
+    query: "brainbytes:http_client_error_rate:ratio5m",
+    format: "percent",
+    warn: 0.1,
+    crit: 0.2,
+  },
+  {
+    label: "Avg HTTP response time",
+    query: "brainbytes:http_request_duration:avg5m",
+    format: "seconds",
+  },
+  {
+    label: "Avg AI response time",
+    query: "brainbytes:ai_response_time:avg5m",
+    format: "seconds",
+    warn: 2,
+    crit: 5,
+  },
+  {
+    label: "Active tutoring sessions",
+    query: "brainbytes_active_sessions",
+    format: "number",
+  },
+  {
+    label: "Mobile traffic share",
+    query: "sum(brainbytes_mobile_requests_total) / sum(brainbytes_http_requests_total)",
+    format: "percent",
+  },
+  {
+    label: "Host CPU usage",
+    query: '100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[1m])) * 100)',
+    format: "rawpercent",
+    warn: 70,
+    crit: 85,
+  },
+  {
+    label: "Host memory usage",
+    query: "instance:node_memory_utilization:ratio * 100",
+    format: "rawpercent",
+    warn: 70,
+    crit: 85,
+  },
+];
+
+const grid = document.getElementById("grid");
+const cardsById = [];
+
+PANELS.forEach((panel, i) => {
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="label">${panel.label}</div>
+    <div class="value muted" id="value-${i}">&mdash;</div>
+    <div class="query">${panel.query}</div>
+  `;
+  grid.appendChild(card);
+  cardsById.push(card);
+});
+
+function formatValue(raw, format) {
+  const n = Number(raw);
+  if (Number.isNaN(n)) return "—";
+  switch (format) {
+    case "percent":
+      return (n * 100).toFixed(1) + "%";
+    case "rawpercent":
+      return n.toFixed(1) + "%";
+    case "seconds":
+      return n < 1 ? (n * 1000).toFixed(0) + "ms" : n.toFixed(2) + "s";
+    default:
+      return n.toFixed(2);
+  }
+}
+
+function colorClass(n, panel) {
+  if (panel.crit === undefined) return "";
+  if (n >= panel.crit) return "crit";
+  if (panel.warn !== undefined && n >= panel.warn) return "warn";
+  return "ok";
+}
+
+async function fetchPanel(promUrl, panel, index) {
+  const valueEl = document.getElementById(`value-${index}`);
+  try {
+    const url = `${promUrl}/api/v1/query?query=${encodeURIComponent(panel.query)}`;
+    const res = await fetch(url);
+    const body = await res.json();
+    const result = body?.data?.result ?? [];
+    if (result.length === 0) {
+      valueEl.textContent = "—"; // em dash: no data yet
+      valueEl.className = "value muted";
+      return;
+    }
+    const raw = result[0].value[1];
+    const formatted = formatValue(raw, panel.format);
+    valueEl.textContent = formatted;
+    const cls = colorClass(Number(raw), panel);
+    valueEl.className = `value ${cls}`;
+  } catch (err) {
+    valueEl.textContent = "error";
+    valueEl.className = "value crit";
+    valueEl.title = String(err);
+  }
+}
+
+async function refreshAll() {
+  const promUrl = document.getElementById("promUrl").value.replace(/\/$/, "");
+  await Promise.all(PANELS.map((panel, i) => fetchPanel(promUrl, panel, i)));
+  document.getElementById("lastUpdated").textContent =
+    "updated " + new Date().toLocaleTimeString();
+}
+
+document.getElementById("refreshBtn").addEventListener("click", refreshAll);
+refreshAll();
+setInterval(refreshAll, 10000);
+</script>
+
+</body>
+</html>

@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const aiService = require('./aiService');
+const metrics = require('./metrics');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -10,6 +11,39 @@ app.use(cors());
 app.use(express.json());
 
 aiService.initializeAI();
+
+// ── Metrics middleware ──────────────────────────────────────────────────────
+app.use((req, res, next) => {
+  const start = process.hrtime.bigint();
+  const userAgent = req.headers['user-agent'] || '';
+  if (/mobile|android|iphone/i.test(userAgent)) {
+    const platform = /iphone|ipad/i.test(userAgent) ? 'ios' : /android/i.test(userAgent) ? 'android' : 'other';
+    metrics.mobileRequestsTotal.inc({ platform });
+  }
+
+  req.on('aborted', () => {
+    metrics.connectionDropsTotal.inc({ reason: 'client_aborted' });
+  });
+
+  res.on('finish', () => {
+    const durationSeconds = Number(process.hrtime.bigint() - start) / 1e9;
+    const route = req.route ? req.baseUrl + req.route.path : req.path;
+    const labels = { method: req.method, route, status: res.statusCode };
+    metrics.httpRequestsTotal.inc(labels);
+    metrics.httpRequestDuration.observe(labels, durationSeconds);
+    const contentLength = parseInt(res.getHeader('content-length'), 10);
+    if (contentLength > 0) {
+      metrics.responseSizeBytes.observe({ route }, contentLength);
+    }
+  });
+
+  next();
+});
+
+app.get('/metrics', async (req, res) => {
+  res.set('Content-Type', metrics.register.contentType);
+  res.end(await metrics.register.metrics());
+});
 
 mongoose.connect(process.env.MONGODB_URI, {
   retryWrites: true
@@ -139,6 +173,8 @@ app.post('/api/messages', async (req, res) => {
       setTimeout(() => reject(new Error('Request timeout')), 15000)
     );
 
+    metrics.activeSessions.inc();
+    const aiTimer = metrics.aiResponseTime.startTimer({ subject });
     const aiResult = await Promise.race([
       aiService.generateResponse(text, selectedSubject),
       timeoutPromise
@@ -148,7 +184,13 @@ app.post('/api/messages', async (req, res) => {
         category: 'error',
         response: "I'm sorry, I couldn't process your request in time. Please try again with a different question."
       };
+    }).finally(() => {
+      aiTimer();
+      metrics.activeSessions.dec();
     });
+
+    metrics.tutoringSessionsTotal.inc({ subject: aiResult.category || subject });
+    metrics.questionsTotal.inc({ subject: aiResult.category || subject, status: aiResult.category === 'error' ? 'error' : 'success' });
 
     const aiMessage = new Message({
       text: aiResult.response,

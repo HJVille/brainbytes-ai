@@ -1,0 +1,12 @@
+{
+  "name": "brainbytes-monitoring-scripts",
+  "version": "1.0.0",
+  "description": "Traffic simulation scripts used to exercise BrainBytes' Prometheus metrics without real users",
+  "private": true,
+  "scripts": {
+    "simulate": "node simulate-traffic.js"
+  },
+  "dependencies": {
+    "node-fetch": "^2.6.7"
+  }
+}
