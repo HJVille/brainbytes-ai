@@ -12,9 +12,10 @@ An AI-powered tutoring platform for Filipino students (ages 12–22), built with
 
 ## Team Members
 
-| Name | Role | Email |
-|---|---|---|
-| HJVille | Full-Stack / DevOps | lr.hjvillegas@mmdc.mcl.edu.ph |
+| Name | GitHub | Role | Email |
+|---|---|---|---|
+| Harty Joy G. Villegas | HJVille | Full-Stack / DevOps | lr.hjvillegas@mmdc.mcl.edu.ph |
+| Broose Henrik Membreve | Brshnrk18 | CI/CD / Deployment | lr.bhmembreve@mmdc.mcl.edu.ph |
 
 ---
 
@@ -507,6 +508,49 @@ Hugging Face API (15s timeout)
 
 ---
 
+## CI/CD Pipeline
+
+This project uses a single GitHub Actions workflow (`main.yml`) for automated code
+quality checks, security scanning, image builds, and deployment. Deployment only
+runs after every check ahead of it passes — there is no path that skips a failing
+gate. See [cicd-documentation.md](./cicd-documentation.md) for the full breakdown.
+
+### Pipeline Stages
+1. **Lint** — ESLint on backend and frontend (blocking)
+2. **Test** — Jest backend tests (Node 18 & 20 matrix) and Jest + React Testing Library frontend tests (blocking)
+3. **Security** — `npm audit` (HIGH/CRITICAL blocking) + gitleaks secret scanning (blocking)
+4. **Build** — Docker image builds for both services + Trivy image scan (CRITICAL blocking), then pushed to GHCR
+5. **Deploy** — Railway deploy to staging (`development` branch) or production (`main` branch), gated behind an automated `/api/health` check
+6. **Post-deploy verification** — API smoke test (`/api/profiles`) and a Playwright UI smoke test against the live URL, plus the last 20 lines of Railway logs pulled into the job summary
+7. **Uptime monitoring** — separate `monitor.yml` workflow polls production `/api/health` every 30 minutes, independent of deploys
+
+### Running a Workflow Manually
+1. Go to the **Actions** tab on GitHub
+2. Select **BrainBytes CI/CD**
+3. Click **Run workflow**, optionally choosing `staging` or `production` to force a deploy after CI passes
+
+## Monitoring
+
+BrainBytes exposes Prometheus metrics via `prom-client` and ships a full
+local monitoring stack (Prometheus, Node Exporter, cAdvisor, Grafana)
+alongside the existing `docker-compose.yml`. See
+[monitoring-docs/](./monitoring-docs/) for the full write-up — architecture,
+a catalog of every custom metric, a PromQL query reference, alert rule
+documentation (both Prometheus's and Grafana's), Grafana's 5 dashboards,
+and why this runs locally/on a VM rather than as extra Railway services.
+
+```bash
+docker compose up -d --build backend prometheus node-exporter cadvisor grafana
+open http://localhost:9090          # Prometheus UI
+open http://localhost:3001          # Grafana (admin / see .env)
+curl http://localhost:3000/metrics  # raw backend metrics
+
+cd monitoring && npm install && node simulate-traffic.js normal
+
+# Simple dashboard (static HTML, queries Prometheus's API directly)
+open dashboards/overview.html
+```
+
 ## Week 3 Enhancements: Chat Persistence and Container Readiness
 
 Week 3 focuses on complete chat functionality, database-backed message history, cross-platform support, container optimization, and container communication testing.
@@ -569,58 +613,12 @@ Expected result:
 - Backend health endpoint returns `status: "ok"`
 - Frontend serves the Next.js app on port `8080`
 - Backend test confirms chat messages are saved and retrieved from MongoDB Atlas
-## CI/CD Pipeline
 
-This project uses a single GitHub Actions workflow (`main.yml`) for automated code
-quality checks, security scanning, image builds, and deployment. Deployment only
-runs after every check ahead of it passes — there is no path that skips a failing
-gate. See [cicd-documentation.md](./cicd-documentation.md) for the full breakdown.
+## Week 5 Changes
 
-### Pipeline Stages
-1. **Lint** — ESLint on backend and frontend (blocking)
-2. **Test** — Jest backend tests (Node 18 & 20 matrix) and Jest + React Testing Library frontend tests (blocking)
-3. **Security** — `npm audit` (HIGH/CRITICAL blocking) + gitleaks secret scanning (blocking)
-4. **Build** — Docker image builds for both services + Trivy image scan (CRITICAL blocking), then pushed to GHCR
-5. **Deploy** — Railway deploy to staging (`development` branch) or production (`main` branch), gated behind an automated `/api/health` check
-6. **Post-deploy verification** — API smoke test (`/api/profiles`) and a Playwright UI smoke test against the live URL, plus the last 20 lines of Railway logs pulled into the job summary
-7. **Uptime monitoring** — separate `monitor.yml` workflow polls production `/api/health` every 30 minutes, independent of deploys
-
-### Running a Workflow Manually
-1. Go to the **Actions** tab on GitHub
-2. Select **BrainBytes CI/CD**
-3. Click **Run workflow**, optionally choosing `staging` or `production` to force a deploy after CI passes
-
-## Monitoring
-
-BrainBytes exposes Prometheus metrics via `prom-client` and ships a full
-local monitoring stack (Prometheus, Node Exporter, cAdvisor) alongside the
-existing `docker-compose.yml`. See [monitoring-docs/](./monitoring-docs/)
-for the full write-up — architecture, a catalog of every custom metric,
-a PromQL query reference, alert rule documentation, and why this runs
-locally/on a VM rather than as extra Railway services.
-
-```bash
-docker compose up -d --build backend prometheus node-exporter cadvisor
-open http://localhost:9090          # Prometheus UI
-curl http://localhost:3000/metrics  # raw backend metrics
-
-cd monitoring && npm install && node simulate-traffic.js normal
-
-# Simple dashboard (static HTML, queries Prometheus's API directly)
-open dashboards/overview.html
-```
-
-## Week 9 Changes (Prometheus Setup and Basic Metrics Documentation)
-
-- Added `backend/metrics.js` — 9 custom Prometheus metrics via `prom-client` (5 Counters, 1 Gauge, 3 Histograms), covering HTTP traffic, AI response times, active sessions, and mobile/data-usage tracking
-- Instrumented `backend/server.js` with a request-timing middleware, a `/metrics` endpoint, and metric calls inside the `POST /api/messages` handler
-- Added `monitoring/prometheus.yml` — scrape configs for the backend, Node Exporter, and cAdvisor, with relabeling, per-job scrape intervals/timeouts, and sample/label limits
-- Added `monitoring/alert_rules.yml` — 8 alert rules (availability, error rates, slow AI responses, resource usage)
-- Added `monitoring/recording_rules.yml` — 5 recording rules for frequently used queries
-- Added `prometheus`, `node-exporter`, and `cadvisor` services to `docker-compose.yml`
-- Added `monitoring/simulate-traffic.js` — a traffic simulator with 4 scenarios (normal, high-load, error-spike, resource-pressure) since the app has no real users yet
-- Added `monitoring/dashboards/overview.html` — a simple static dashboard that queries Prometheus's HTTP API directly, no Grafana needed
-- Added `monitoring-docs/` — architecture diagram, metrics catalog, PromQL query reference, alert documentation, Philippine-context notes, and screenshot evidence
+- Added `.github/workflows/main.yml` — CI pipeline with lint, security, test, and build jobs
+- Added ESLint configuration for backend and frontend
+- Added Prettier formatting configuration for backend and frontend
 
 ## Week 7 Changes (post Milestone 2 teacher review)
 
@@ -639,8 +637,23 @@ open dashboards/overview.html
 - Deploy jobs now pull the last 20 lines of Railway logs into the GitHub Actions step summary for quick visibility without leaving the Actions tab
 - Investigated pipeline-triggered rollback rather than assuming it was buildable: the Railway CLI has no command to redeploy an arbitrary older deployment, so rollback stays a manual, documented, dashboard-only step
 
-## Week 5 Changes
+## Week 9 Changes (Prometheus Setup and Basic Metrics Documentation)
 
-- Added `.github/workflows/main.yml` — CI pipeline with lint, security, test, and build jobs
-- Added ESLint configuration for backend and frontend
-- Added Prettier formatting configuration for backend and frontend
+- Added `backend/metrics.js` — 9 custom Prometheus metrics via `prom-client` (5 Counters, 1 Gauge, 3 Histograms), covering HTTP traffic, AI response times, active sessions, and mobile/data-usage tracking
+- Instrumented `backend/server.js` with a request-timing middleware, a `/metrics` endpoint, and metric calls inside the `POST /api/messages` handler
+- Added `monitoring/prometheus.yml` — scrape configs for the backend, Node Exporter, and cAdvisor, with relabeling, per-job scrape intervals/timeouts, and sample/label limits
+- Added `monitoring/alert_rules.yml` — 8 alert rules (availability, error rates, slow AI responses, resource usage)
+- Added `monitoring/recording_rules.yml` — 5 recording rules for frequently used queries
+- Added `prometheus`, `node-exporter`, and `cadvisor` services to `docker-compose.yml`
+- Added `monitoring/simulate-traffic.js` — a traffic simulator with 4 scenarios (normal, high-load, error-spike, resource-pressure) since the app has no real users yet
+- Added `monitoring/dashboards/overview.html` — a simple static dashboard that queries Prometheus's HTTP API directly, no Grafana needed
+- Added `monitoring-docs/` — architecture diagram, metrics catalog, PromQL query reference, alert documentation, Philippine-context notes, and screenshot evidence
+
+## Week 10 Changes (Advanced Dashboard Creation and Documentation)
+
+- Added `grafana` service to `docker-compose.yml`, with the Prometheus data source and all dashboards provisioned as code (no manual UI setup) under `monitoring/grafana/`
+- Added 5 Grafana dashboards as provisioned JSON: System Overview, Application Performance, User Experience, Error Analysis, Resource Optimization — with 3 template variables (`$route`, `$service`, `$instance`), a deployment annotation layer, and the required advanced panel types (multi-threshold stat, heatmap, state timeline, bar gauge)
+- Added `monitoring/grafana/provisioning/alerting/` — 8 Grafana alert rules: 2 layered warning/critical pairs (error rate, host CPU) plus 4 business-level alerts (AI response time degradation, no active sessions, elevated question failure rate distinct from HTTP-level errors)
+- Fixed a real cAdvisor/Docker Desktop incompatibility found while building this (containerd snapshotter storage driver breaks cAdvisor's per-container identification) — documented in `monitoring-docs/architecture.md`, dashboards adjusted to use host-level metrics where this mattered
+- Added `monitoring-docs/dashboard-catalog.md`, `grafana-alerting.md`, and `demo-plan.md`; extended `metrics-catalog.md` with a metric dictionary (normal ranges / unusual values) and `architecture.md` with the Grafana layer, retention, and security notes
+
