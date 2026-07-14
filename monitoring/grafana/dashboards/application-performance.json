@@ -1,0 +1,132 @@
+{
+  "uid": "brainbytes-app-performance",
+  "title": "BrainBytes - Application Performance",
+  "description": "Request-level detail: rates, latency, and errors broken down by route and method.",
+  "tags": ["brainbytes"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "timepicker": {
+    "refresh_intervals": ["10s", "30s", "1m", "5m"],
+    "time_options": ["5m", "15m", "1h", "6h", "24h", "7d"]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "route",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": { "query": "label_values(brainbytes_http_requests_total, route)", "refId": "routeVariable" },
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Total Request Rate (req/s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(brainbytes_http_requests_total{route=~\"$route\"}[5m]))", "legendFormat": "requests/s", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} }
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Requests by Method",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (method) (rate(brainbytes_http_requests_total{route=~\"$route\"}[5m]))", "legendFormat": "{{method}}", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} }
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Requests by Route",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (route) (rate(brainbytes_http_requests_total{route=~\"$route\"}[5m]))", "legendFormat": "{{route}}", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Average Response Time",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(brainbytes_http_request_duration_seconds_sum{route=~\"$route\"}[5m])) / sum(rate(brainbytes_http_request_duration_seconds_count{route=~\"$route\"}[5m]))", "legendFormat": "avg", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "95th Percentile Response Time",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(brainbytes_http_request_duration_seconds_bucket{route=~\"$route\"}[5m])) by (le, route))", "legendFormat": "{{route}}", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 6,
+      "type": "heatmap",
+      "title": "Response Time Distribution",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(increase(brainbytes_http_request_duration_seconds_bucket{route=~\"$route\"}[5m])) by (le)", "format": "heatmap", "legendFormat": "{{le}}", "refId": "A" }
+      ],
+      "options": { "calculate": false },
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Error Rate by Route",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (route) (rate(brainbytes_http_requests_total{route=~\"$route\", status=~\"5..\"}[5m])) / sum by (route) (rate(brainbytes_http_requests_total{route=~\"$route\"}[5m])) * 100", "legendFormat": "{{route}}", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" } }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "4xx vs 5xx Errors",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(brainbytes_http_requests_total{route=~\"$route\", status=~\"4..\"}[5m]))", "legendFormat": "4xx", "refId": "A" },
+        { "expr": "sum(rate(brainbytes_http_requests_total{route=~\"$route\", status=~\"5..\"}[5m]))", "legendFormat": "5xx", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": {} }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "AI Model Response Time",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (subject) (rate(brainbytes_ai_response_time_seconds_sum[5m])) / sum by (subject) (rate(brainbytes_ai_response_time_seconds_count[5m]))", "legendFormat": "{{subject}}", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "description": "Database query time and external API call latency aren't separately instrumented yet (backend/metrics.js only times the overall HTTP request and the AI call) -- this panel is the closest equivalent available."
+    }
+  ]
+}

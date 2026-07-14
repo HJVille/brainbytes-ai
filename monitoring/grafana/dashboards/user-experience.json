@@ -1,0 +1,86 @@
+{
+  "uid": "brainbytes-user-experience",
+  "title": "BrainBytes - User Experience",
+  "description": "Tutoring-focused metrics: how many sessions, how fast the AI responds, and mobile usage share.",
+  "tags": ["brainbytes"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "timepicker": {
+    "refresh_intervals": ["10s", "30s", "1m", "5m"],
+    "time_options": ["5m", "15m", "1h", "6h", "24h", "7d"]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Active Tutoring Sessions",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "brainbytes_active_sessions", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} },
+      "options": { "graphMode": "area" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Questions per Session (avg)",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(brainbytes_questions_total[30m])) / sum(rate(brainbytes_tutoring_sessions_total[30m]))", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} },
+      "description": "\"Session\" here means one question handled by POST /api/messages -- BrainBytes doesn't track multi-turn sessions yet, so this ratio is close to 1 by construction. See monitoring-docs/metrics-catalog.md."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Mobile Traffic Share",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(brainbytes_mobile_requests_total) / sum(brainbytes_http_requests_total) * 100", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" } }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "AI Response Time",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(brainbytes_ai_response_time_seconds_sum[5m])) / sum(rate(brainbytes_ai_response_time_seconds_count[5m]))", "legendFormat": "avg", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 5,
+      "type": "barchart",
+      "title": "Sessions by Subject",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (subject) (brainbytes_tutoring_sessions_total)", "legendFormat": "{{subject}}", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Error Experience Rate",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(brainbytes_questions_total{status=\"error\"}[5m])) / sum(rate(brainbytes_questions_total[5m])) * 100", "legendFormat": "% of questions ending in error", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" } },
+      "description": "Session duration, new-vs-returning comparison, feature usage, and page load time are intentionally left out of this dashboard -- the app doesn't track user identity across visits or frontend load timing, so those panels would just show flat/fake data. See monitoring-docs/dashboard-catalog.md for the full list of what was skipped and why."
+    }
+  ]
+}

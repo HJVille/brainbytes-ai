@@ -1,0 +1,126 @@
+{
+  "uid": "brainbytes-error-analysis",
+  "title": "BrainBytes - Error Analysis",
+  "description": "Where errors are coming from and whether they line up with resource pressure.",
+  "tags": ["brainbytes"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "timepicker": {
+    "refresh_intervals": ["10s", "30s", "1m", "5m"],
+    "time_options": ["5m", "15m", "1h", "6h", "24h", "7d"]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Current 5xx Error Rate",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "brainbytes:http_error_rate:ratio5m * 100", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 2 },
+              { "color": "red", "value": 5 }
+            ]
+          }
+        }
+      },
+      "options": { "colorMode": "background" },
+      "description": "Matches the HighErrorRate Prometheus alert threshold (5%) documented in monitoring-docs/alerts.md."
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Current 4xx (Client) Error Rate",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "brainbytes:http_client_error_rate:ratio5m * 100", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 10 },
+              { "color": "red", "value": 20 }
+            ]
+          }
+        }
+      },
+      "options": { "colorMode": "background" }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Error Rate Trend (24h)",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "brainbytes:http_error_rate:ratio5m * 100", "legendFormat": "5xx", "refId": "A" },
+        { "expr": "brainbytes:http_client_error_rate:ratio5m * 100", "legendFormat": "4xx", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" } }
+    },
+    {
+      "id": 4,
+      "type": "barchart",
+      "title": "Errors by Status Code",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (status) (rate(brainbytes_http_requests_total{status=~\"[45]..\"}[5m]))", "legendFormat": "{{status}}", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Error Counts by Route and Status",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (route, status) (brainbytes_http_requests_total{status=~\"[45]..\"})", "format": "table", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} },
+      "description": "Prometheus stores metrics, not individual log lines, so this table is aggregated error counts by route/status rather than a literal per-request error log. For actual per-request error messages, the backend's own console/Railway logs are the source of truth (see cicd-documentation.md)."
+    },
+    {
+      "id": 6,
+      "type": "heatmap",
+      "title": "Response Time Distribution for Failed Requests",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(increase(brainbytes_http_request_duration_seconds_bucket{status=~\"[45]..\"}[5m])) by (le)", "format": "heatmap", "legendFormat": "{{le}}", "refId": "A" }
+      ],
+      "options": { "calculate": false },
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Error Rate vs Host CPU Usage",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "brainbytes:http_error_rate:ratio5m * 100", "legendFormat": "5xx error rate %", "refId": "A" },
+        { "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[1m])) * 100)", "legendFormat": "host CPU %", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" } },
+      "description": "Both series are percentages so they share one axis for an easy visual correlation check -- if errors climb alongside CPU, resource exhaustion is a likely cause."
+    }
+  ]
+}

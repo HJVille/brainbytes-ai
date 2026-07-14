@@ -1,0 +1,131 @@
+{
+  "uid": "brainbytes-resource-optimization",
+  "title": "BrainBytes - Resource Optimization",
+  "description": "Resource usage vs. traffic volume, and how close each container is to its configured free-tier limit.",
+  "tags": ["brainbytes"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "timepicker": {
+    "refresh_intervals": ["10s", "30s", "1m", "5m"],
+    "time_options": ["5m", "15m", "1h", "6h", "24h", "7d"]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": { "query": "label_values(up, job)", "refId": "serviceVariable" },
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "instance",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": { "query": "label_values(up, instance)", "refId": "instanceVariable" },
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "Deployments",
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "iconColor": "orange",
+        "builtIn": 1,
+        "type": "dashboard"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Host CPU Usage",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\", instance=~\"$instance\"}[1m])) * 100)", "legendFormat": "{{instance}}", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" } },
+      "description": "Compare against the Request Rate panel to the right -- CPU should track traffic volume; if it doesn't, something other than load is driving usage."
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Request Rate (for comparison)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(brainbytes_http_requests_total[5m]))", "legendFormat": "requests/s", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} }
+    },
+    {
+      "id": 3,
+      "type": "bargauge",
+      "title": "Host Resource Usage vs Free-Tier Ceiling",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\", instance=~\"$instance\"}[1m])) * 100)", "legendFormat": "Host CPU %", "refId": "A" },
+        { "expr": "instance:node_memory_utilization:ratio * 100", "legendFormat": "Host Memory %", "refId": "B" },
+        { "expr": "(1 - (node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"})) * 100", "legendFormat": "Host Disk %", "refId": "C" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 70 },
+              { "color": "red", "value": 85 }
+            ]
+          }
+        }
+      },
+      "description": "Host-level usage against the free-tier ceiling, not per-container -- cAdvisor on this Docker Desktop setup can't resolve per-container names (containerd snapshotter storage driver; see monitoring-docs/architecture.md), and a free-tier VM's actual limit is host-wide CPU/RAM/disk anyway, so this is the more honest comparison to show."
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Resource Efficiency (req/s per host CPU %)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(brainbytes_http_requests_total[5m])) / (100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[1m])) * 100))", "legendFormat": "requests per CPU %", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": {} },
+      "description": "How many requests per second the app handles for each percentage point of host CPU used. Falling over time with steady traffic would suggest the app is getting less efficient, not just busier."
+    },
+    {
+      "id": 5,
+      "type": "state-timeline",
+      "title": "Service Up/Down Status",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "up{job=~\"$service\"}", "legendFormat": "{{job}}", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        }
+      }
+    }
+  ]
+}
