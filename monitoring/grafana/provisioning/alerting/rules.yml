@@ -1,0 +1,208 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: brainbytes-layered
+    folder: BrainBytes
+    interval: 1m
+    rules:
+      - uid: error-rate-warning
+        title: Error Rate - Warning
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: "brainbytes:http_error_rate:ratio5m * 100", instant: true, range: false, refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: "-100"
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [2] }
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "5xx error rate above 2%"
+          description: "Warning tier -- matches the same metric as the critical rule but a lower threshold and longer grace period."
+
+      - uid: error-rate-critical
+        title: Error Rate - Critical
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: "brainbytes:http_error_rate:ratio5m * 100", instant: true, range: false, refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: "-100"
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "5xx error rate above 5%"
+          description: "Same threshold as the Prometheus HighErrorRate rule in monitoring/alert_rules.yml, evaluated here through Grafana instead."
+
+      - uid: host-cpu-warning
+        title: Host CPU - Warning
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[1m])) * 100)", instant: true, range: false, refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: "-100"
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [70] }
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Host CPU usage above 70%"
+
+      - uid: host-cpu-critical
+        title: Host CPU - Critical
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[1m])) * 100)", instant: true, range: false, refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: "-100"
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Host CPU usage above 85%"
+
+  - orgId: 1
+    name: brainbytes-business
+    folder: BrainBytes
+    interval: 1m
+    rules:
+      - uid: ai-response-time-warning
+        title: AI Response Time - Warning
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: "(sum(rate(brainbytes_ai_response_time_seconds_sum[5m])) / sum(rate(brainbytes_ai_response_time_seconds_count[5m]))) and (sum(rate(brainbytes_ai_response_time_seconds_count[5m])) > 0)", instant: true, range: false, refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: "-100"
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [3] }
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Average AI response time above 3s"
+
+      - uid: ai-response-time-critical
+        title: AI Response Time - Critical
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: "(sum(rate(brainbytes_ai_response_time_seconds_sum[5m])) / sum(rate(brainbytes_ai_response_time_seconds_count[5m]))) and (sum(rate(brainbytes_ai_response_time_seconds_count[5m])) > 0)", instant: true, range: false, refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: "-100"
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [6] }
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Average AI response time above 6s -- getting close to the backend's own 15s hard timeout"
+
+      - uid: no-active-sessions
+        title: No Active Sessions
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 60, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: "brainbytes_active_sessions", instant: true, range: false, refId: A }
+          - refId: C
+            relativeTimeRange: { from: 60, to: 0 }
+            datasourceUid: "-100"
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 30m
+        labels: { severity: info }
+        annotations:
+          summary: "No active tutoring sessions for 30 minutes"
+          description: "Informational only -- BrainBytes has no real users yet, so long idle stretches are expected, not an incident."
+
+      - uid: elevated-question-failure-rate
+        title: Elevated Question Failure Rate
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: "((sum(rate(brainbytes_questions_total{status=\"error\"}[5m])) or vector(0)) / sum(rate(brainbytes_questions_total[5m])) * 100) and (sum(rate(brainbytes_questions_total[5m])) > 0)", instant: true, range: false, refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: "-100"
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [10] }
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 10% of questions are failing at the AI/business level"
+          description: "Distinct from the HTTP-level error rate rules above -- backend/server.js returns HTTP 201 even when the AI call times out or fails, so a tutoring failure doesn't always show up as a 5xx. This rule catches that case by reading brainbytes_questions_total{status=\"error\"} instead of the HTTP status code."
