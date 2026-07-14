@@ -551,6 +551,27 @@ cd monitoring && npm install && node simulate-traffic.js normal
 open dashboards/overview.html
 ```
 
+## Operations
+
+Week 11 adds performance testing, troubleshooting, and resource
+management on top of the monitoring stack above. See
+[operations-docs/](./operations-docs/) for baselines/SLOs/load test
+results, a troubleshooting guide with two real worked incidents, and a
+database cleanup script.
+
+```bash
+# Progressive load test (normal -> high-load -> stress)
+docker run --rm -i --network host -e BASE_URL=http://localhost:3000 \
+  grafana/k6 run - < load-testing/k6-load-test.js
+
+# Database cleanup (dry run by default, --confirm to actually delete)
+docker compose exec backend node scripts/cleanup.js
+```
+
+Draft Terminal Assessment materials (system architecture, DevOps summary,
+documentation inventory, presentation outline, full demo plan) are in
+[terminal-assessment/](./terminal-assessment/).
+
 ## Week 3 Enhancements: Chat Persistence and Container Readiness
 
 Week 3 focuses on complete chat functionality, database-backed message history, cross-platform support, container optimization, and container communication testing.
@@ -656,4 +677,12 @@ Expected result:
 - Added `monitoring/grafana/provisioning/alerting/` — 8 Grafana alert rules: 2 layered warning/critical pairs (error rate, host CPU) plus 4 business-level alerts (AI response time degradation, no active sessions, elevated question failure rate distinct from HTTP-level errors)
 - Fixed a real cAdvisor/Docker Desktop incompatibility found while building this (containerd snapshotter storage driver breaks cAdvisor's per-container identification) — documented in `monitoring-docs/architecture.md`, dashboards adjusted to use host-level metrics where this mattered
 - Added `monitoring-docs/dashboard-catalog.md`, `grafana-alerting.md`, and `demo-plan.md`; extended `metrics-catalog.md` with a metric dictionary (normal ranges / unusual values) and `architecture.md` with the Grafana layer, retention, and security notes
+
+## Week 11 Changes (Basic Operations, Terminal Assessment Draft)
+
+- Added `load-testing/k6-load-test.js` — a progressive k6 load test (normal → high-load → stress) against `/api/messages`; real run: 1440 requests, 0% failures, p95 = 120.89ms, both SLO thresholds passed
+- Added `operations-docs/performance.md` — baselines, KPIs, the Performance Monitoring Pyramid and RED/USE method mapped onto the existing Grafana dashboards, SLI/SLOs, and an honest note that the load test's AI calls mostly hit the local knowledge base or the fallback path (Hugging Face was unreachable from this dev environment — a DNS-specific outage, confirmed with a control lookup), not the real model
+- Added `operations-docs/troubleshooting.md` — the troubleshooting process plus two real worked incidents: a deliberately-triggered bad `MONGODB_URI` (found Docker's healthcheck reports "healthy" even though `/api/health` never reaches `database: "connected"`), and a Hugging Face outage discovered by accident while load testing
+- Added `operations-docs/resource-management.md` — confirmed the existing per-service CPU/memory limits in `docker-compose.yml` are actually enforced (live `docker stats` snapshot, not just configured), documented Railway/Atlas free-tier limits, and added `backend/scripts/cleanup.js`, a dry-run-safe DB cleanup script that found 566 real orphaned message documents in Atlas (profile deletion doesn't cascade)
+- Added `terminal-assessment/` — draft System Architecture Document, DevOps Implementation Summary, Technical Documentation Inventory, Presentation Outline, and a full-system Demo Plan for the Week 12 Terminal Assessment, all honest about open gaps (no single up-to-date architecture diagram yet; two leftover test rows in Atlas from this week's testing; HTTP status codes and the healthcheck don't distinguish real failures — found, documented, not yet fixed since both are wider than this week's operations scope)
 
