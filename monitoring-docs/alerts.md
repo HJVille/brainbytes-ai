@@ -39,9 +39,19 @@ would stand out later if real traffic exists.
 **HighMemoryUsage** — memory usage over 85% for 10m, severity warning.
 Free-tier VMs have limited RAM, so this gives some warning before an
 out-of-memory crash.
+Possible causes: a memory leak, the traffic simulator's `resource-pressure`
+scenario left running, or another process on the host competing for RAM.
+Response: check `docker stats` to see which container is using memory,
+restart it if it looks like a leak, and confirm it's not just the
+simulator still running.
 
 **HighCPUUsage** — CPU usage over 85% for 10m, severity warning.
 Same reasoning as memory, for a free-tier/limited CPU host.
+Possible causes: a real traffic spike, a stuck/looping process, or the
+traffic simulator left running longer than intended.
+Response: check `docker compose ps` and `docker stats` to see what's
+actually running before assuming it's real load; stop the simulator if
+it's the cause, otherwise investigate the process consuming CPU.
 
 ## Grouping and routing
 
