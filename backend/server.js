@@ -2,9 +2,79 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const aiService = require('./aiService');
+const client = require('prom-client');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// ── Prometheus Metrics Setup ──────────────────────────────────────────────────
+// Collect default Node.js metrics (CPU, memory, event loop lag, GC, etc.)
+const register = new client.Registry();
+client.collectDefaultMetrics({ register });
+
+// HTTP request duration histogram
+const httpRequestDuration = new client.Histogram({
+  name: 'http_request_duration_seconds',
+  help: 'Duration of HTTP requests in seconds',
+  labelNames: ['method', 'route', 'status_code'],
+  buckets: [0.05, 0.1, 0.3, 0.5, 1, 2, 5],
+  registers: [register],
+});
+
+// HTTP request counter
+const httpRequestsTotal = new client.Counter({
+  name: 'http_requests_total',
+  help: 'Total number of HTTP requests',
+  labelNames: ['method', 'route', 'status_code'],
+  registers: [register],
+});
+
+// AI response duration histogram
+const aiResponseDuration = new client.Histogram({
+  name: 'brainbytes_ai_response_duration_seconds',
+  help: 'Duration of AI tutor response generation in seconds',
+  labelNames: ['subject', 'source'],
+  buckets: [0.1, 0.5, 1, 2, 5, 10, 15],
+  registers: [register],
+});
+
+// Active chat sessions gauge
+const activeSessions = new client.Gauge({
+  name: 'brainbytes_active_sessions_total',
+  help: 'Number of unique profileIds that have sent a message in the last 5 minutes',
+  registers: [register],
+});
+
+// Messages sent counter
+const messagesSentTotal = new client.Counter({
+  name: 'brainbytes_messages_sent_total',
+  help: 'Total number of student messages sent to the AI tutor',
+  labelNames: ['subject'],
+  registers: [register],
+});
+
+// Database connection status gauge (1 = connected, 0 = disconnected)
+const dbConnectionStatus = new client.Gauge({
+  name: 'brainbytes_db_connected',
+  help: 'MongoDB connection status (1 = connected, 0 = disconnected)',
+  registers: [register],
+});
+
+// Track recent active sessions (profileIds with activity in last 5 min)
+const recentSessions = new Set();
+setInterval(() => activeSessions.set(recentSessions.size), 15000);
+
+// Middleware: record duration + count for every request
+app.use((req, res, next) => {
+  const end = httpRequestDuration.startTimer();
+  res.on('finish', () => {
+    const route = req.route ? req.route.path : req.path;
+    const labels = { method: req.method, route, status_code: res.statusCode };
+    end(labels);
+    httpRequestsTotal.inc(labels);
+  });
+  next();
+});
 
 app.use(cors());
 app.use(express.json());
@@ -85,11 +155,20 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  dbConnectionStatus.set(connected ? 1 : 0);
   res.status(200).json({
     status: 'ok',
-    database: mongoose.connection.readyState === 1 ? 'connected' : 'connecting',
+    database: connected ? 'connected' : 'connecting',
     timestamp: new Date().toISOString()
   });
+});
+
+// Prometheus metrics endpoint — scraped by Grafana Cloud
+app.get('/metrics', async (req, res) => {
+  dbConnectionStatus.set(mongoose.connection.readyState === 1 ? 1 : 0);
+  res.set('Content-Type', register.contentType);
+  res.end(await register.metrics());
 });
 
 // Messages
@@ -135,6 +214,11 @@ app.post('/api/messages', async (req, res) => {
     });
     await userMessage.save();
 
+    // Track active session and message count for Prometheus
+    if (profileId) recentSessions.add(profileId.toString());
+    messagesSentTotal.inc({ subject });
+
+    const aiEnd = aiResponseDuration.startTimer({ subject, source: 'api' });
     const timeoutPromise = new Promise((_, reject) =>
       setTimeout(() => reject(new Error('Request timeout')), 15000)
     );
@@ -149,6 +233,7 @@ app.post('/api/messages', async (req, res) => {
         response: "I'm sorry, I couldn't process your request in time. Please try again with a different question."
       };
     });
+    aiEnd({ source: aiResult.category === 'error' ? 'error' : 'success' });
 
     const aiMessage = new Message({
       text: aiResult.response,

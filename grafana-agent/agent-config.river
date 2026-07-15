@@ -1,0 +1,40 @@
+// Grafana Agent — River config for BrainBytes
+// Scrapes the backend /metrics endpoint and pushes to Grafana Cloud
+
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+// ── Scrape the BrainBytes backend ─────────────────────────────────────────────
+prometheus.scrape "brainbytes_backend" {
+  // Uses Railway's internal hostname so the agent can reach the backend
+  // without going through the public internet
+  targets = [{
+    __address__ = env("BACKEND_INTERNAL_HOST"),
+    job         = "brainbytes-backend",
+  }]
+
+  metrics_path    = "/metrics"
+  scrape_interval = "30s"
+  scrape_timeout  = "10s"
+
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}
+
+// ── Push metrics to Grafana Cloud ─────────────────────────────────────────────
+prometheus.remote_write "grafana_cloud" {
+  endpoint {
+    url = env("GRAFANA_CLOUD_PROMETHEUS_URL")
+
+    basic_auth {
+      username = env("GRAFANA_CLOUD_USERNAME")
+      password = env("GRAFANA_CLOUD_API_KEY")
+    }
+  }
+
+  external_labels = {
+    app         = "brainbytes",
+    environment = "production",
+  }
+}
