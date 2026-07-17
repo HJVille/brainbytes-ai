@@ -569,8 +569,11 @@ docker compose exec backend node scripts/cleanup.js
 ```
 
 Draft Terminal Assessment materials (system architecture, DevOps summary,
-documentation inventory, presentation outline, full demo plan) are in
-[terminal-assessment/](./terminal-assessment/).
+documentation inventory, presentation outline, full demo plan) are kept
+outside this repository, per the course guide's submission guidelines --
+they're presentation-prep artifacts, not technical documentation of the
+running system. Collated separately for a Google Drive submission
+alongside this repo's link.
 
 ## Week 3 Enhancements: Chat Persistence and Container Readiness
 
@@ -682,7 +685,7 @@ Expected result:
 
 - Added `load-testing/k6-load-test.js` — a progressive k6 load test (normal → high-load → stress) against `/api/messages`; real run: 1440 requests, 0% failures, p95 = 120.89ms, both SLO thresholds passed
 - Added `operations-docs/performance.md` — baselines, KPIs, the Performance Monitoring Pyramid and RED/USE method mapped onto the existing Grafana dashboards, SLI/SLOs, and an honest note that the load test's AI calls mostly hit the local knowledge base or the fallback path (Hugging Face was unreachable from this dev environment — a DNS-specific outage, confirmed with a control lookup), not the real model
-- Added `operations-docs/troubleshooting.md` — the troubleshooting process plus two real worked incidents: a deliberately-triggered bad `MONGODB_URI` (found Docker's healthcheck reports "healthy" even though `/api/health` never reaches `database: "connected"`), and a Hugging Face outage discovered by accident while load testing
-- Added `operations-docs/resource-management.md` — confirmed the existing per-service CPU/memory limits in `docker-compose.yml` are actually enforced (live `docker stats` snapshot, not just configured), documented Railway/Atlas free-tier limits, and added `backend/scripts/cleanup.js`, a dry-run-safe DB cleanup script that found 566 real orphaned message documents in Atlas (profile deletion doesn't cascade)
-- Added `terminal-assessment/` — draft System Architecture Document, DevOps Implementation Summary, Technical Documentation Inventory, Presentation Outline, and a full-system Demo Plan for the Week 12 Terminal Assessment, all honest about open gaps (no single up-to-date architecture diagram yet; two leftover test rows in Atlas from this week's testing; HTTP status codes and the healthcheck don't distinguish real failures — found, documented, not yet fixed since both are wider than this week's operations scope)
+- Added `operations-docs/troubleshooting.md` — the troubleshooting process plus three real worked incidents: a deliberately-triggered bad `MONGODB_URI` (found Docker's healthcheck reports "healthy" even though `/api/health` never reaches `database: "connected"`), a deliberately-triggered memory-pressure test that produced a real OOM kill and crash-restart loop, and a Hugging Face outage discovered by accident while load testing
+- Added `operations-docs/resource-management.md` — confirmed the existing per-service CPU/memory limits in `docker-compose.yml` are actually enforced (live `docker stats` snapshot, not just configured), documented Railway/Atlas free-tier limits, ran a real `docker system prune` (15.17GB reclaimed), and added `backend/scripts/cleanup.js`, a dry-run-safe DB cleanup script that found 566 real orphaned message documents in Atlas (profile deletion doesn't cascade)
+- Prepared draft Terminal Assessment materials (System Architecture Document, DevOps Implementation Summary, Technical Documentation Inventory, Presentation Outline, full-system Demo Plan) for Week 12 — kept outside this repository per the course guide's submission guidelines (for a Google Drive submission alongside the repo link), honest about open gaps (no single up-to-date architecture diagram yet; two leftover test rows in Atlas from this week's testing; HTTP status codes and the healthcheck don't distinguish real failures — found, documented, not yet fixed since both are wider than this week's operations scope)
 

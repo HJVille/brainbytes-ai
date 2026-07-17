@@ -1,8 +1,18 @@
 # Troubleshooting Guide
 
-A structured process for diagnosing issues in BrainBytes, plus one real
-incident that was deliberately triggered and resolved while writing this
-guide (not a hypothetical -- actual commands, actual output).
+A structured process for diagnosing issues in BrainBytes, plus three real
+incidents triggered and resolved while writing this guide (not
+hypotheticals -- actual commands, actual output).
+
+## The troubleshooting mindset
+
+Underneath the numbered process below, the mindset is: observe facts
+before guessing (objective observation), come up with possible
+explanations from evidence rather than the first idea that comes to mind
+(hypothesis formation), check each one deliberately (testing), fix and
+confirm it actually worked (resolution), and write down what happened
+(documentation). The 6-step process below is that mindset applied
+step-by-step.
 
 ## The troubleshooting process
 
@@ -18,11 +28,14 @@ guide (not a hypothetical -- actual commands, actual output).
 | Tool | Example |
 |---|---|
 | Container logs | `docker compose logs --tail=20 backend` |
-| Container health/state | `docker compose ps` |
+| Container health/state | `docker compose ps`, `docker inspect brainbytes-ai-backend-1` |
 | Shell into a container | `docker exec -it brainbytes-ai-backend-1 sh` |
 | Health endpoint | `curl -s http://localhost:3000/api/health` |
 | DNS check from inside a container | `docker exec brainbytes-ai-backend-1 node -e "require('dns').lookup('HOST', (e,a)=>console.log(e||a))"` |
 | Prometheus ad-hoc query | `curl -s 'http://localhost:9090/api/v1/query' --data-urlencode 'query=up'` |
+| Process/resource usage | `docker stats --no-stream` -- the container equivalent of `top`/`free`, since containers don't have their own separate `ps`/`top` worth checking inside them here (one Node process each) |
+| Database queries | The course guide's example (`docker exec -it mongodb mongo ... --eval "db.stats()"`) assumes a local Mongo container, which this project doesn't run -- MongoDB Atlas is cloud-hosted. The equivalent here is connecting directly with `mongosh "$MONGODB_URI" --eval "db.stats()"` from a machine with network access to Atlas. |
+| Network diagnostics | `curl -v` covers what's needed here (see worked incidents below). `ping`/`telnet`/`tcpdump`/Wireshark aren't used -- there's no internal service-to-service network path complex enough to need packet-level inspection; the only outbound calls are to MongoDB Atlas and Hugging Face, both over plain HTTPS/DNS, which `curl -v` and the DNS check above already cover. |
 
 ## Worked incident #1: bad MongoDB connection string (real, reproduced)
 
@@ -139,6 +152,76 @@ worth knowing if `brainbytes_ai_response_time_seconds` ever looks
 suspiciously fast for a long stretch (see the Metric Dictionary in
 `monitoring-docs/metrics-catalog.md`).
 
+## Worked incident #3: memory pressure / OOM kill (real, reproduced)
+
+The course guide's "Memory Pressure Testing" simulation, run for real
+using a `docker-compose.override.yml` (Compose auto-merges this, so
+`docker-compose.yml` itself never needed editing) capping the backend at
+20MB -- deliberately far below what Node needs, to force a real
+out-of-memory kill rather than just a slowdown.
+
+```
+$ cat docker-compose.override.yml
+services:
+  backend:
+    mem_limit: 20m
+
+$ docker compose up -d --force-recreate backend
+$ docker compose ps backend
+NAME                      STATUS
+brainbytes-ai-backend-1   Restarting (1) 40 seconds ago
+
+$ docker compose logs --tail=6 backend
+backend-1  | npm error signal SIGKILL
+backend-1  | npm error command sh -c node server.js
+
+$ curl -s -m 5 http://localhost:3000/api/health
+(no response -- request timed out)
+```
+**What happened:** the kernel's OOM killer sent `SIGKILL` to the Node
+process as soon as it tried to allocate more than 20MB (Node's baseline
+footprint alone exceeds that). Docker's `restart: unless-stopped` policy
+then repeatedly restarts it, and it gets killed again immediately -- a
+crash-restart loop, not a clean failure.
+
+**Fix and verification:** deleted `docker-compose.override.yml` and
+recreated the container, confirmed `docker compose ps` shows `healthy`
+again and `/api/health` responds normally. The override approach meant
+the real `docker-compose.yml` (with its normal `mem_limit: 512m`) was
+never touched or at risk of being committed in a broken state.
+
+**Post-incident review:** a resource limit set too low doesn't cause
+graceful degradation -- it causes a hard crash-loop, immediately and
+repeatedly. In production this would look like a service that's "up"
+per `restart: unless-stopped` but never actually serves a request. The
+existing `HighMemoryUsage` Prometheus alert (85% threshold, see
+`monitoring-docs/alerts.md`) is aimed at gradual memory growth, not this
+kind of instant OOM kill -- worth knowing that alert wouldn't catch this
+specific failure mode, since the container never sustains high usage
+long enough to trigger it before being killed.
+
+## Incident response for a 1-2 person team
+
+The course guide's "assign an incident owner, assemble a team" framing
+assumes a larger org. For this project (solo through most of it, one
+additional teammate for CI/CD from Week 5-7 onward, no real users), the
+honest version is: whoever notices investigates, there's no on-call
+rotation or handoff process, and there's no external communication plan
+because there's no one outside the team to notify. The Post-Incident
+Review structure (what happened / why / how detected / how fixed / how
+to prevent) is still followed for each worked incident above -- that
+part scales down fine to a small team; the coordination overhead around
+it doesn't need to exist yet.
+
+## Other simulations from the course guide, not run live
+
+For completeness: the guide also suggests a bad port mapping and
+disk-space/CPU-intensive simulations. Those weren't run for this draft --
+three real worked incidents (bad DB connection string, an organically-
+discovered AI outage, and memory pressure) already exercise the same
+process end-to-end. The same troubleshooting steps above apply to those
+too (check `docker compose logs` and `docker compose ps` first, always).
+
 ## Common scenarios (from the course guide, adapted to this app)
 
 ### API endpoint returning errors
@@ -169,7 +252,7 @@ suspiciously fast for a long stretch (see the Metric Dictionary in
 | Severity | Meaning | BrainBytes example |
 |---|---|---|
 | 1 -- Critical | Entire app unavailable | Backend container won't start at all |
-| 2 -- Major | Core feature broken | Worked incident #1 -- messages/profiles can't save |
+| 2 -- Major | Core feature broken | Worked incident #1 -- messages/profiles can't save; worked incident #3 -- backend crash-loops under an OOM kill |
 | 3 -- Minor | Non-critical feature affected | AI falls back to canned answers (worked incident #2) |
 | 4 -- Cosmetic | UI glitch, no functional impact | A dashboard panel showing `&mdash;` instead of a real value (fixed in Week 9-10, see `monitoring-docs/dashboard-catalog.md`) |
 

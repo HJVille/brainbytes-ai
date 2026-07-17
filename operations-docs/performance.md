@@ -23,14 +23,26 @@ These match the "normal ranges" already documented per-metric in
 this section is about the load test that produced them, not a second
 metric catalog.
 
+**Identifying patterns / trend analysis:** daily/weekly/seasonal patterns
+aren't establishable yet -- BrainBytes has no real user traffic, only
+synthetic load run in short bursts, so there's no real history to find a
+pattern in. **Correlation analysis** already exists, though: the Error
+Analysis dashboard's "Error Rate vs Host CPU Usage" panel plots both on
+one axis specifically to make this kind of correlation visible (see
+`monitoring-docs/dashboard-catalog.md`). Both are noted here as an honest
+status, not silently skipped.
+
 ## KPIs tracked
 
 | Category | KPI | Where it's measured |
 |---|---|---|
 | Response time | Average, 95th percentile | `brainbytes_http_request_duration_seconds` (Application Performance dashboard) |
+| Response time | 99th percentile | **Not tracked as a panel.** The histogram buckets support it (`histogram_quantile(0.99, ...)`), but no dashboard panel queries it -- only p95 is. A gap, not a silent omission. |
+| Response time | Time to First Byte (TTFB) | **Not applicable.** BrainBytes' backend returns a single JSON response per request (no streaming), so TTFB and total response time are the same number here -- there's nothing separate to measure. |
 | Throughput | Requests/sec, error rate | `brainbytes_http_requests_total` (System Overview, Error Analysis dashboards) |
 | Resources | CPU, memory, disk, network | Node Exporter metrics (Resource Optimization dashboard) |
 | App-specific | AI response time, questions per session | `brainbytes_ai_response_time_seconds`, `brainbytes_questions_total` (User Experience dashboard) |
+| App-specific | Session duration | **Not applicable**, same reason already documented in `monitoring-docs/dashboard-catalog.md`'s User Experience section: BrainBytes doesn't track a multi-turn session concept yet, only one question at a time. |
 
 ## The Performance Monitoring Pyramid, applied to BrainBytes
 
@@ -49,6 +61,18 @@ covered by Week 10's dashboards:
   dashboard -- host CPU/memory/disk utilization, and the state-timeline
   panel as a simple saturation/availability signal (no queue-depth metric
   exists yet, so there's no true "saturation" number beyond that).
+
+## Tools considered and not added
+
+- **Distributed tracing (Jaeger/Zipkin):** not applicable -- BrainBytes is
+  one backend service talking to Atlas and Hugging Face directly, not a
+  chain of internal services. There's no cross-service request path for
+  a trace to follow; the existing histogram metrics already show where
+  time within the one request goes (HTTP layer vs. AI call).
+- **Log aggregation (Loki):** not added. `docker compose logs` /
+  `docker logs` is sufficient at this scale (a handful of containers, no
+  real traffic) -- Loki would add another service to run and maintain
+  for a benefit that doesn't exist yet.
 
 ## SLIs/SLOs for BrainBytes
 
