@@ -2,7 +2,7 @@ name: BrainBytes CI/CD
 
 on:
   push:
-    branches: [main, development, week-5, week-6, week-7]
+    branches: [main, development, week-5, week-6, week-7, week-9, week-10, week-11-terminal-assessment-draft]
   pull_request:
     branches: [main]
   workflow_dispatch:
