@@ -73,11 +73,12 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "95th Percentile Response Time",
+      "title": "95th / 99th Percentile Response Time",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "histogram_quantile(0.95, sum(rate(brainbytes_http_request_duration_seconds_bucket{route=~\"$route\"}[5m])) by (le, route))", "legendFormat": "{{route}}", "refId": "A" }
+        { "expr": "histogram_quantile(0.95, sum(rate(brainbytes_http_request_duration_seconds_bucket{route=~\"$route\"}[5m])) by (le, route))", "legendFormat": "p95 {{route}}", "refId": "A" },
+        { "expr": "histogram_quantile(0.99, sum(rate(brainbytes_http_request_duration_seconds_bucket{route=~\"$route\"}[5m])) by (le, route))", "legendFormat": "p99 {{route}}", "refId": "B" }
       ],
       "fieldConfig": { "defaults": { "unit": "s" } }
     },

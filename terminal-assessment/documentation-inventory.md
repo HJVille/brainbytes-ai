@@ -41,7 +41,7 @@ Every doc that documents BrainBytes, what it's for, and its actual status
 
 | Document | Purpose | Status |
 |---|---|---|
-| `system-architecture.md` | Consolidated architecture overview for the draft | Complete, but see note below on the diagram |
+| `system-architecture.md` | Consolidated architecture overview for the draft, including the whole-system diagram | Complete |
 | `devops-implementation-summary.md` | Summary of containerization, CI/CD, deployment, ops | Complete |
 | `documentation-inventory.md` | This file | Complete |
 | `presentation-outline.md` | Week 12 presentation structure and timing | Complete as an outline; not yet rehearsed |
@@ -62,37 +62,16 @@ rather than writing four new documents that would just duplicate these:
 
 ## Known gaps / planned before Week 12
 
-- **No single, current, whole-system architecture diagram.** Two partial
-  diagrams exist (`architecture.png`, stale on backend port and AI
-  description; `monitoring-docs/architecture.png`, monitoring-layer
-  only). A consolidated diagram is planned, not done -- see
-  `system-architecture.md`.
 - **Two test profiles left in the real MongoDB Atlas database** from
   this week's k6 load test and incident simulation (`Load Test Student`,
-  `Incident Test Recovery`). Not deleted yet -- deleting real database
-  rows wasn't done without a specific decision to do so; either delete
-  manually or run `backend/scripts/cleanup.js --confirm` before Week 12.
-- **HTTP error status codes don't distinguish client errors from
-  server/dependency errors** -- every route's `catch` block in
-  `backend/server.js` returns 400 regardless of the actual failure type
-  (found for real during the Week 11 incident simulation, see
-  `operations-docs/troubleshooting.md`). Documented, not fixed -- it's an
-  application-code change wider than this week's operations scope.
-- **The `/api/health` healthcheck doesn't reflect real DB health** --
-  Docker reports the container "healthy" even when MongoDB is
-  unreachable, since the route always returns HTTP 200 (see the worked
-  incident in `operations-docs/troubleshooting.md`). Documented as a
-  follow-up, not changed, since it affects the existing CI/CD deploy
-  gate and deserves its own deliberate decision.
+  2,880 messages; `Incident Test Recovery`, 0 messages). A targeted
+  cleanup script (`backend/scripts/cleanup-test-data.js`, dry-run by
+  default) exists and its dry run confirms these exact counts, but the
+  actual delete hasn't been run yet -- deliberately held pending a
+  decision, before Week 12.
 - **Presentation and demo plan are written but not yet rehearsed** as a
   timed run-through -- that's explicitly a Week 12 task per the course
   guide, not this draft.
-- **No p99 response-time panel** -- only average and p95 are on a
-  dashboard, even though the histogram data to compute p99 already
-  exists (see `operations-docs/performance.md`).
-- **Docker container logs have no size cap configured** -- no
-  `logging.options.max-size`/`max-file` set in `docker-compose.yml` yet
-  (see `operations-docs/resource-management.md`).
 - **No trend-based resource predictions or scheduled usage reports** --
   both need either a `predict_linear()` panel/alert or a small cron
   script; neither exists, and there isn't enough real usage history yet

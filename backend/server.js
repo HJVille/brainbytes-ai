@@ -105,6 +105,15 @@ const Flashcard = mongoose.model('Flashcard', flashcardSchema);
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
+// Client input already gets checked before the try block on every mutation
+// route below, so anything that still throws here is either a genuine
+// Mongoose validation failure (400) or a real server/dependency error, e.g.
+// the database being unreachable (500) -- not the same thing.
+const sendError = (res, err) => {
+  const status = (err.name === 'ValidationError' || err.name === 'CastError') ? 400 : 500;
+  res.status(status).json({ error: err.message });
+};
+
 const getPagination = (query) => {
   const requestedLimit = parseInt(query.limit, 10);
   const requestedSkip = parseInt(query.skip, 10);
@@ -119,9 +128,11 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    status: 'ok',
-    database: mongoose.connection.readyState === 1 ? 'connected' : 'connecting',
+  const dbStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  const dbConnected = mongoose.connection.readyState === 1;
+  res.status(dbConnected ? 200 : 503).json({
+    status: dbConnected ? 'ok' : 'degraded',
+    database: dbStates[mongoose.connection.readyState] || 'unknown',
     timestamp: new Date().toISOString()
   });
 });
@@ -211,7 +222,7 @@ app.post('/api/messages', async (req, res) => {
     });
   } catch (err) {
     console.error('Error in /api/messages route:', err);
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -231,7 +242,7 @@ app.post('/api/profiles', async (req, res) => {
     const savedProfile = await profile.save();
     res.status(201).json(savedProfile);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -271,7 +282,7 @@ app.put('/api/profiles/:id', async (req, res) => {
     if (!profile) return res.status(404).json({ error: 'Profile not found' });
     res.json(profile);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -305,7 +316,7 @@ app.post('/api/materials', async (req, res) => {
     const savedMaterial = await material.save();
     res.status(201).json(savedMaterial);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -344,7 +355,7 @@ app.put('/api/materials/:id', async (req, res) => {
     if (!material) return res.status(404).json({ error: 'Learning material not found' });
     res.json(material);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -380,7 +391,7 @@ app.post('/api/flashcards', async (req, res) => {
     const saved = await card.save();
     res.status(201).json(saved);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 });
 

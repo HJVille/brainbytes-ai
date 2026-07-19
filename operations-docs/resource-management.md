@@ -186,12 +186,7 @@ the course guide's `logrotate` example assumes, since nothing in this
 stack writes logs to disk directly (everything logs to stdout/stderr,
 which `docker compose logs` reads).
 
-**Currently, no size cap is configured at all** -- `docker-compose.yml`
-doesn't set a `logging.options.max-size`/`max-file` block for any
-service, so container logs could in principle grow unbounded on a
-long-running host. Not fixed here (it's a one-line addition per service,
-but touching `docker-compose.yml` for something not yet causing a real
-problem -- with genuinely no traffic yet -- was judged unnecessary churn
-for this draft). Documented as a known, present gap rather than a
-hypothetical "if this becomes a problem" -- it already has no cap, right
-now.
+**Fixed:** every service in `docker-compose.yml` now has a `logging:`
+block (`json-file` driver, `max-size: 10m`, `max-file: 3` -- ~30MB cap
+per container) via a shared `x-logging` anchor, so logs can no longer
+grow unbounded on a long-running host.

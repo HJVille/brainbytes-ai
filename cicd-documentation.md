@@ -92,7 +92,7 @@ The `monitor.yml` scheduled workflow (see below) also reads `BACKEND_HEALTH_URL`
 
 Both `deploy-staging` and `deploy-production` run three checks after `railway up`, in order — each one gates the next:
 
-1. **Backend health check** — polls `/api/health` every 15s for up to 150s, failing the job if the backend never reports `"status":"ok"`.
+1. **Backend health check** — polls `/api/health` every 15s for up to 150s, failing the job if the backend never reports `"status":"ok"`. `/api/health` returns HTTP 503 with `"status":"degraded"` whenever MongoDB isn't connected, so this gate now fails fast on a real DB connection issue instead of always seeing `"ok"` (see the worked incident in `operations-docs/troubleshooting.md`).
 2. **Post-deploy API smoke test** — `curl`s `/api/profiles` and confirms the response is a JSON array, catching cases where the backend is "healthy" but a specific route is broken.
 3. **Post-deploy UI smoke test** — a Playwright test (`frontend/e2e/homepage.spec.js`) that loads the live frontend URL in a real headless browser and checks the homepage heading renders. This is deliberately one test, not a full suite — it exists to catch "the frontend deployed but shows a blank page or a build error," not to replace proper end-to-end coverage.
 

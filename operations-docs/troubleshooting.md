@@ -116,14 +116,16 @@ Confirmed recovered: profile creation succeeds again.
 - *How detected:* not by the Docker healthcheck -- only by checking
   `/api/health`'s response body or by a real request failing.
 - *How fixed:* corrected the connection string, recreated the container.
-- *Prevent next time:* the healthcheck currently only proves the Node
-  process is up, not that its dependencies are. A stricter healthcheck
-  (return non-200 from `/api/health` when `database !== 'connected'`)
-  would catch this class of issue automatically instead of relying on
-  someone noticing. Not changed here since it affects what "healthy"
-  means for the existing CI/CD deploy gate (see `cicd-documentation.md`)
-  and deserves its own deliberate decision, not a side effect of writing
-  this guide.
+- *Prevent next time:* the healthcheck used to only prove the Node
+  process was up, not that its dependencies were. **Fixed:** `/api/health`
+  now returns HTTP 503 (`status: "degraded"`) whenever
+  `mongoose.connection.readyState !== 1`, instead of always returning 200.
+  This makes Docker's own `wget`-based healthcheck (which only checks the
+  HTTP status code, not the response body) correctly report the backend
+  container as unhealthy when the database is unreachable, and makes the
+  CI/CD deploy gate in `cicd-documentation.md` fail fast on a DB
+  connection issue instead of passing on `status: "ok"` regardless of
+  database state.
 
 ## Worked incident #2: AI dependency unreachable (found while load testing, not staged)
 

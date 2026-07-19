@@ -18,11 +18,11 @@ Members table.
   Prometheus, Grafana.
 
 ## 2. System Architecture (3-4 min)
-- Walk through `system-architecture.md`.
-- Be upfront about the diagram gap: two partial diagrams exist, no
-  single current one yet (planned before this section is finalized).
+- Walk through `system-architecture.md`, including the consolidated
+  system diagram.
 - Component interactions: frontend → backend → MongoDB Atlas / Hugging
-  Face, Prometheus pulling metrics, Grafana querying Prometheus.
+  Face, GitHub Actions deploying on push and polling `/api/health`,
+  Prometheus pulling metrics, Grafana querying Prometheus.
 
 ## 3. DevOps Implementation (8-10 min)
 - Containerization: `docker-compose.yml`, per-service resource limits.
@@ -41,9 +41,8 @@ resolving a real incident live.
 
 ## 5. Documentation Overview (2-3 min)
 - Point at `documentation-inventory.md` -- what's complete, what's a
-  known gap, and why (not hiding the open items: the missing
-  consolidated diagram, the two leftover test DB rows, the missing p99
-  panel and log size cap).
+  known gap, and why (not hiding the one open item: the two leftover
+  test DB rows).
 - Highlight the three real (not staged-for-show) incidents in
   `operations-docs/troubleshooting.md` as evidence of actual
   troubleshooting, not just a written process.

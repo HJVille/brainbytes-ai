@@ -55,9 +55,18 @@ Full pipeline mechanics (jobs, environments, secrets, rollback) are in
 
 ## Diagram
 
-Two diagrams exist in this repo, and neither is a single up-to-date
-picture of the whole system as it stands today -- documented honestly
-rather than pointing at something outdated and calling it current:
+![System architecture diagram](screenshots/system-architecture.png)
+
+Consolidated diagram covering the whole system: Student Browser →
+Frontend/Backend on Railway, MongoDB Atlas and Hugging Face as external
+services, GitHub Actions (CI/CD, separate from Railway since it runs on
+GitHub's own infrastructure) deploying on push and `monitor.yml` polling
+`/api/health`, and the local Docker Compose monitoring stack (Node
+Exporter, cAdvisor, Prometheus, Grafana) scraping the backend's
+`/metrics` endpoint.
+
+Two older, narrower diagrams still exist in the repo and are kept for
+history rather than deleted:
 
 - `architecture.png` (repo root) -- titled "Initial Container
   Architecture," from early in the project. Stale in places (backend
@@ -65,7 +74,3 @@ rather than pointing at something outdated and calling it current:
   AI / External AI API").
 - `monitoring-docs/architecture.png` -- covers the monitoring/metrics-
   collection layer only (Week 9).
-
-**Planned, not done yet:** one consolidated diagram covering app +
-CI/CD + Railway + monitoring together, for the Week 12 final
-presentation. Tracked in `terminal-assessment/documentation-inventory.md`.

@@ -63,6 +63,3 @@ Same list as `documentation-inventory.md`'s "Known gaps" section --
 worth restating here since they directly affect the demo:
 - The two leftover test profiles in Atlas from this week's testing
   should be cleaned up (or left and mentioned) before presenting.
-- The consolidated architecture diagram isn't done yet -- the
-  presentation should show the two partial diagrams and say so, not
-  pretend one unified diagram exists.
