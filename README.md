@@ -1,12 +1,14 @@
 # BrainBytes AI Tutoring Platform
 
-[![BrainBytes CI/CD](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml)
+[![BrainBytes CI/CD](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg?branch=week-11-terminal-assessment-draft)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml?query=branch%3Aweek-11-terminal-assessment-draft)
 
 ## CI/CD Status
 
+Badge below tracks the `week-11-terminal-assessment-draft` branch specifically (the current, submitted state of this project) — not whatever GitHub's default branch happens to be.
+
 | Workflow | Status |
 |---|---|
-| CI/CD (lint, test, security, build, deploy) | [![BrainBytes CI/CD](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml) |
+| CI/CD (lint, test, security, build, deploy) | [![BrainBytes CI/CD](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml/badge.svg?branch=week-11-terminal-assessment-draft)](https://github.com/HJVille/brainbytes-ai/actions/workflows/main.yml?query=branch%3Aweek-11-terminal-assessment-draft) |
 
 An AI-powered tutoring platform for Filipino students (ages 12–22), built with a multi-container Docker setup using Next.js, Node.js, and MongoDB.
 
