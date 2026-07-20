@@ -8,7 +8,7 @@ BrainBytes uses the **testing pyramid** model:
 - **Integration tests (middle):** Supertest-based tests that hit every Express route against an in-memory MongoDB instance. These verify API contracts, validation logic, and ownership rules.
 - **Component tests (frontend):** React Testing Library tests for `ChatInput` and `SanitizedHtml`. These test real browser-like behavior (DOM events, state updates) without a real browser.
 
-End-to-end tests (Playwright/Cypress) are the natural next step but are out of scope for Week 6.
+End-to-end tests (Playwright) were out of scope for Week 6 — they exist now as part of the CI/CD pipeline (see "Full Pipeline Run" below), running a real browser against the deployed app after every production deploy.
 
 ---
 
@@ -196,6 +196,39 @@ npm install mongodb-memory-server@latest
 5. **Old test file used `console.assert`** — The original `tests/chat.test.js` used raw `axios` and `console.assert`, which does not throw on failure in Node. A failing assertion would silently pass CI. Replaced entirely with proper Jest tests using `expect()`.
 
 ---
+
+## Full Pipeline Run — Real Output (Week 11)
+
+The unit and integration tests above are only part of the picture — the
+full CI/CD pipeline also runs a real deploy and checks the live result,
+not just the code. This is real output from an actual run against the
+production environment, not a description of what should happen.
+
+Every job in the pipeline passed, in order: lint and code quality,
+backend tests (Node 20.x and 22.x), frontend tests, a Trivy security
+scan (0 leaks found), Docker image build, deploy to Railway, then three
+checks against the real, live result:
+
+```
+$ curl -s https://brainbytes-ai-production-e5f7.up.railway.app/api/health
+{"status":"ok","database":"connected","timestamp":"2026-07-20T08:53:21.766Z"}
+
+$ curl -s https://brainbytes-ai-production-e5f7.up.railway.app/api/profiles
+[{"_id":"6a5611ce...","name":"Incident Test Recovery", ...}, ...]
+```
+
+The health check confirms the backend is up **and** actually connected
+to the database (not just that the process is running). The
+`/api/profiles` check confirms a real API route returns real data, not
+a placeholder response. A Playwright test then opens the deployed
+frontend in a real headless browser and confirms the homepage loads and
+the chat UI renders correctly.
+
+This run didn't pass on the first try — see worked incident #4 in
+`operations-docs/troubleshooting.md` for the four separate problems
+found and fixed to get here, each one confirmed individually with the
+same kind of direct check shown above, not assumed from a green
+checkmark alone.
 
 ## Known Limitations
 

@@ -30,7 +30,7 @@ Members table.
   post-deploy smoke tests (`cicd-documentation.md`).
 - Monitoring: Prometheus metrics, 5 Grafana dashboards, 16 alert rules
   across both alerting systems (`monitoring-docs/`).
-- Operations (Week 11): performance baselines + k6 load test, three real
+- Operations (Week 11): performance baselines + k6 load test, five real
   troubleshooting incidents, resource limits verified live (including a
   real OOM-kill test), DB cleanup script (`operations-docs/`).
 
@@ -43,7 +43,7 @@ resolving a real incident live.
 - Point at `documentation-inventory.md` -- what's complete, what's a
   known gap, and why (not hiding the one open item: the two leftover
   test DB rows).
-- Highlight the three real (not staged-for-show) incidents in
+- Highlight the five real (not staged-for-show) incidents in
   `operations-docs/troubleshooting.md` as evidence of actual
   troubleshooting, not just a written process.
 
@@ -59,21 +59,23 @@ resolving a real incident live.
     metrics that only measure success/failure, not "did it really call
     the model."
   - A teammate's branch was built from a commit that predated Week 9,
-    then merged into `main` -- it didn't delete anything, but it meant
-    `main` never actually had the monitoring work at all, and ended up
-    with a second, unrelated monitoring approach (Grafana Cloud + Fly.io)
-    alongside a CI/CD workflow missing its deploy job. Caught by
-    comparing branch histories commit-by-commit instead of assuming a
-    merged PR was reviewed carefully. Decision made afterward: keep
-    working from the branch that's actually correct and complete
-    (`week-11-terminal-assessment-draft`) rather than trying to reconcile
-    two incompatible monitoring setups under deadline pressure.
-  - That same broken CI/CD turned out to have a real consequence, not
-    just a broken badge: the scheduled `monitor.yml` health check had
-    been failing every 30 minutes for about two days, which meant the
-    production backend was actually down, confirmed directly against the
-    live Railway URL (404, `x-railway-fallback: true` -- Railway's own
-    "nothing is running here" response, not the app's).
+    then got merged into `main` by mistake -- it removed the CI/CD
+    deploy jobs and added a second, unrelated monitoring setup that was
+    never meant to replace the real one. Found by comparing branch
+    histories commit-by-commit instead of assuming a merged PR had been
+    reviewed carefully. Fixed with `git revert`, not a force-push -- the
+    mistake stays visible in the log along with the fix, and `main` now
+    matches the same working state as `terminal-assessment-submission`.
+  - Separately, production really was down: the live backend returned
+    "Application not found" on its public health check for at least 13
+    hours before it was caught by checking directly (see worked incident
+    #4). Not caused by the `main` branch problem above -- a different
+    chain of issues: the CI/CD pipeline had quietly been deploying to a
+    Railway project the team didn't have full access to, that service
+    was missing a required build setting, was routed to the wrong port,
+    and the frontend still pointed at an old backend address. All four
+    found and fixed one at a time, each confirmed live before moving to
+    the next.
   - Separately, a GitHub Actions status badge kept showing "failing"
     even on the correct, passing branch -- turned out the badge URL
     wasn't scoped to a branch, so it always displays the default
@@ -81,8 +83,9 @@ resolving a real incident live.
     looking at. Fixed by adding `?branch=` to the badge URL; a reminder
     to verify with the actual API/data before assuming a red badge means
     broken work.
-- Future improvements: a real consolidated architecture diagram, fixing
-  the HTTP status-code/healthcheck gaps found during Week 11
-  troubleshooting, an automated (not manual-`--confirm`) DB cleanup
-  schedule once there's more confidence in it, and restoring a working
-  deploy pipeline so production isn't silently down again.
+- Future improvements: fixing the HTTP status-code/healthcheck gaps
+  found during Week 11 troubleshooting, an automated (not
+  manual-`--confirm`) DB cleanup schedule once there's more confidence
+  in it, and a real post-deploy check that verifies the live URL's
+  response body, not just that the pipeline's steps finished without
+  error.

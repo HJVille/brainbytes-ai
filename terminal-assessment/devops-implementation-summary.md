@@ -44,10 +44,12 @@ connect.
   results and an honest note on what the test did and didn't actually
   exercise (a Hugging Face DNS outage in this dev environment meant most
   AI calls hit the fallback path, not the real model).
-- **Troubleshooting:** a documented process plus three real incidents
-  (a bad DB connection string and a memory-pressure OOM kill, both
-  deliberately triggered; one Hugging Face outage found by accident
-  while load testing) -- see `operations-docs/troubleshooting.md`.
+- **Troubleshooting:** a documented process plus five real incidents --
+  a bad DB connection string and a memory-pressure OOM kill (both
+  deliberately triggered), a Hugging Face outage found by accident while
+  load testing, a real production outage traced through a chain of
+  Railway misconfigurations, and a bad merge that broke `main` -- see
+  `operations-docs/troubleshooting.md`.
 - **Resource management:** enforced container limits (confirmed live via
   `docker stats`, not just configured on paper) and a dry-run-safe
   database cleanup script that found 566 real orphaned message

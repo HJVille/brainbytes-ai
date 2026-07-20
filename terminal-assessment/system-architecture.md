@@ -39,8 +39,9 @@ here.
 ## Cloud deployment configuration
 
 - **Frontend + backend:** Railway, one service each, building from source
-  on push to `development` (staging) or `main` (production), gated behind
-  an `/api/health` check. Declared as code in `backend/railway.json` and
+  on push to `development` (staging), `main`, or
+  `terminal-assessment-submission` (production), gated behind an
+  `/api/health` check. Declared as code in `backend/railway.json` and
   `frontend/railway.json`.
 - **Database:** MongoDB Atlas, connected via `MONGODB_URI`, not
   co-located with the app containers.

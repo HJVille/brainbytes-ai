@@ -34,7 +34,7 @@ Every doc that documents BrainBytes, what it's for, and its actual status
 | Document | Purpose | Status |
 |---|---|---|
 | `performance.md` | Baselines, KPIs, SLOs, k6 load test results and findings | Complete |
-| `troubleshooting.md` | Troubleshooting process, tools, three real worked incidents | Complete |
+| `troubleshooting.md` | Troubleshooting process, tools, five real worked incidents | Complete |
 | `resource-management.md` | Free-tier limits, enforced container limits, DB cleanup script | Complete |
 
 ## `terminal-assessment/` (this folder, Week 11 draft)
@@ -76,8 +76,3 @@ rather than writing four new documents that would just duplicate these:
   both need either a `predict_linear()` panel/alert or a small cron
   script; neither exists, and there isn't enough real usage history yet
   for a trend to be meaningful anyway (see `operations-docs/resource-management.md`).
-- **A teammate's branch (see `presentation-outline.md`, Lessons Learned)
-  was built from a point before Week 9 and merged into `main`** -- `main`
-  currently doesn't reflect the work in this inventory at all. This
-  branch (`week-11-terminal-assessment-draft`) is the one that's complete
-  and should be used for review/submission.
