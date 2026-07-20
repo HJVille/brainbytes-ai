@@ -2,13 +2,24 @@ name: BrainBytes CI/CD
 
 on:
   push:
-    branches: [main, development, week-5, week-6, week-7, week-10]
+    branches: [main, development, week-5, week-6, week-7]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Force a deploy to this environment after CI passes (leave default to skip)'
+        required: true
+        default: 'none'
+        type: choice
+        options:
+          - none
+          - staging
+          - production
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RAILWAY_PROJECT_ID: 18b87060-1328-4b72-8ab5-ab7f802bf1f2
 
 jobs:
   # ── Lint (runs in parallel with test jobs) ───────────────────────────────────
@@ -260,3 +271,172 @@ jobs:
           echo "| brainbytes-backend:ci | Built + scanned + pushed to GHCR |" >> $GITHUB_STEP_SUMMARY
           echo "| brainbytes-frontend:ci | Built + scanned + pushed to GHCR |" >> $GITHUB_STEP_SUMMARY
 
+  # ── Deploy to Staging (only after build passes) ───────────────────────────────
+  deploy-staging:
+    name: Deploy to Staging (Railway)
+    needs: [build]
+    runs-on: ubuntu-latest
+    if: |
+      github.ref == 'refs/heads/development' ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging')
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      - name: Deploy backend to staging
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
+        run: railway up --service brainbytes-ai --detach
+
+      - name: Deploy frontend to staging
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
+        run: railway up --service glistening-endurance --detach
+
+      - name: Wait for backend health check
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "${{ vars.BACKEND_HEALTH_URL }}/api/health" | grep -q '"status":"ok"'; then
+              echo "Backend healthy after attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i: backend not ready yet, waiting 15s..."
+            sleep 15
+          done
+          echo "Backend did not report healthy within 150s — failing deployment"
+          exit 1
+
+      - name: Post-deploy API smoke test
+        run: |
+          response=$(curl -fsS "${{ vars.BACKEND_HEALTH_URL }}/api/profiles")
+          echo "$response" | grep -q '^\[' && echo "OK - /api/profiles returned a JSON array" || (echo "FAILED - unexpected response: $response" && exit 1)
+
+      - name: Set up Node.js for UI smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Install Playwright browser
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run post-deploy UI smoke test
+        working-directory: ./frontend
+        env:
+          E2E_BASE_URL: ${{ vars.FRONTEND_URL }}
+        run: npx playwright test
+
+      - name: Fetch recent backend logs
+        if: always()
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
+        run: |
+          echo "## Recent Backend Logs" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          railway logs --service brainbytes-ai --lines 20 >> $GITHUB_STEP_SUMMARY 2>&1 || echo "(could not fetch logs)" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Write deployment summary
+        if: always()
+        run: |
+          echo "## Staging Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "| Field | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| Environment | staging |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Time | $(date -u '+%Y-%m-%dT%H:%M:%SZ') |" >> $GITHUB_STEP_SUMMARY
+
+  # ── Deploy to Production (only after build passes) ────────────────────────────
+  deploy-production:
+    name: Deploy to Production (Railway)
+    needs: [build]
+    runs-on: ubuntu-latest
+    if: |
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      - name: Deploy backend to production
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
+        run: railway up --service brainbytes-ai --detach
+
+      - name: Deploy frontend to production
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
+        run: railway up --service glistening-endurance --detach
+
+      - name: Wait for backend health check
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "${{ vars.BACKEND_HEALTH_URL }}/api/health" | grep -q '"status":"ok"'; then
+              echo "Backend healthy after attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i: backend not ready yet, waiting 15s..."
+            sleep 15
+          done
+          echo "Backend did not report healthy within 150s — failing deployment"
+          exit 1
+
+      - name: Post-deploy API smoke test
+        run: |
+          response=$(curl -fsS "${{ vars.BACKEND_HEALTH_URL }}/api/profiles")
+          echo "$response" | grep -q '^\[' && echo "OK - /api/profiles returned a JSON array" || (echo "FAILED - unexpected response: $response" && exit 1)
+
+      - name: Set up Node.js for UI smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Install Playwright browser
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run post-deploy UI smoke test
+        working-directory: ./frontend
+        env:
+          E2E_BASE_URL: ${{ vars.FRONTEND_URL }}
+        run: npx playwright test
+
+      - name: Fetch recent backend logs
+        if: always()
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
+        run: |
+          echo "## Recent Backend Logs" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          railway logs --service brainbytes-ai --lines 20 >> $GITHUB_STEP_SUMMARY 2>&1 || echo "(could not fetch logs)" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Write deployment summary
+        if: always()
+        run: |
+          echo "## Production Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "| Field | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| Environment | production |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Time | $(date -u '+%Y-%m-%dT%H:%M:%SZ') |" >> $GITHUB_STEP_SUMMARY
