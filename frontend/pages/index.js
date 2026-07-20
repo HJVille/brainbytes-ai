@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import axios from 'axios';
 
-const API_URL = 'https://brainbytes-ai-production.up.railway.app';
+const API_URL = 'https://brainbytes-ai-production-e5f7.up.railway.app';
 const SanitizedHtml = dynamic(() => import('../components/SanitizedHtml'), { ssr: false });
 
 const SUBJECT_META = {
