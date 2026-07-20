@@ -8,13 +8,13 @@ logging {
 
 // ── Scrape the BrainBytes backend ─────────────────────────────────────────────
 prometheus.scrape "brainbytes_backend" {
-  // Uses the public Railway hostname (set BACKEND_PUBLIC_HOST without https://)
+  // Uses Railway's internal hostname so the agent can reach the backend
+  // without going through the public internet
   targets = [{
-    __address__ = env("BACKEND_PUBLIC_HOST"),
+    __address__ = env("BACKEND_INTERNAL_HOST"),
     job         = "brainbytes-backend",
   }]
 
-  scheme          = "https"
   metrics_path    = "/metrics"
   scrape_interval = "30s"
   scrape_timeout  = "10s"

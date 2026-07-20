@@ -1,8 +1,0 @@
-app = "brainbytes-grafana-agent"
-primary_region = "syd"
-
-[build]
-  dockerfile = "Dockerfile"
-
-[deploy]
-  strategy = "immediate"
