@@ -2,7 +2,7 @@ name: BrainBytes CI/CD
 
 on:
   push:
-    branches: [main, development, week-5, week-6, week-7]
+    branches: [main, development, week-5, week-6, week-7, week-9, week-10, terminal-assessment-submission]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -276,8 +276,9 @@ jobs:
     needs: [build]
     runs-on: ubuntu-latest
     if: |
-      github.ref == 'refs/heads/main' ||
-      (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+         github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/terminal-assessment-submission' ||
+         (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
     environment: production
     steps:
       - uses: actions/checkout@v4
