@@ -1,5 +1,5 @@
 FROM node:20-alpine
-RUN npm install -g npm@10
+RUN npm install -g npm@11
 
 WORKDIR /usr/src/app
 
